@@ -1,0 +1,5 @@
+# Bibliothèques tierces (AdminLTE, Bootstrap, jQuery, Font Awesome) : exclues des
+# statistiques de langages de GitHub, qui reflètent ainsi le code du projet.
+static/adminlte/** linguist-vendored
+# Fond de carte généré par scripts/build_carte_departements.py
+static/frontoffice/departements.json linguist-generated
