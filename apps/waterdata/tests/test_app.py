@@ -663,3 +663,33 @@ class PagesErreurTests(WaterdataTestCase):
         self.assertEqual(resp["Retry-After"], "120")
         self.assertContains(resp, "Réservoirium", status_code=503)
         self.assertContains(resp, 'http-equiv="refresh"', status_code=503)
+
+
+class FicheParametreTests(WaterdataTestCase):
+    def test_fiches_et_familles(self):
+        from apps.waterdata.fiches_parametres import fiche_parametre
+        self.assertIn("nourrissons", fiche_parametre("1340")["sante"])
+        self.assertFalse(fiche_parametre("1382")["famille"])
+        self.assertTrue(fiche_parametre("9999", "ESA truc")["famille"])
+        self.assertIn("PFAS", fiche_parametre("9998", "Acide perfluorohexanoïque")["quoi"])
+        self.assertIn("Pesticide", fiche_parametre("9997", "Machinazole", "<=0,1 µg/L")["quoi"])
+        self.assertIsNone(fiche_parametre("9996", "Inconnu", ""))
+
+    def test_affichee_sur_les_pages(self):
+        (self.files / "2024" / "DIS_RESULT_2024.txt").write_text(
+            RESULT.split("\n", 1)[0] + "\n"
+            + result_line("P1", "1340", "NO3", "Nitrates", "12", "mg/L", limite="<=50 mg/L")
+            + result_line("P2", "1340", "NO3", "Nitrates", "60", "mg/L", limite="<=50 mg/L"),
+            encoding="utf-8")
+        self.load()
+        resp = self.client.get(reverse("frontoffice:recherche_parametre"), {"q": "1340"})
+        self.assertContains(resp, "Pourquoi le surveiller")
+        resp = self.client.get(reverse("frontoffice:graphique_parametre", args=["79081", "1340"]))
+        self.assertContains(resp, "nourrissons")
+
+
+class VersionTests(WaterdataTestCase):
+    def test_version_en_pied_de_page(self):
+        from config import __version__
+        resp = self.client.get(reverse("frontoffice:home"))
+        self.assertContains(resp, f"v{__version__}")

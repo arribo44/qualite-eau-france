@@ -12,6 +12,7 @@ from django.utils.http import url_has_allowed_host_and_scheme
 
 from apps.waterdata import purge as purge_mod
 from apps.waterdata import query
+from apps.waterdata.fiches_parametres import fiche_parametre
 
 
 # --- Lien « Retour » -----------------------------------------------------
@@ -390,6 +391,7 @@ def recherche_parametre(request):
                   if not (k == "valeur" and info["qualitatif"])]
         contexte = {
             "info": info, "stats": stats, "resultats": resultats,
+            "fiche": fiche_parametre(info["cdparametre"], info["libelle"], (info["limites"] or [""])[0]),
             "filtres": filtres, "ordre": ordre, "ordres": ordres,
             "filtres_actifs": any(filtres.values()),
             "depassement_choix": _choix_depassement(info),
@@ -532,6 +534,8 @@ def graphique_parametre(request, inseecommune, cdparametre):
         "retour": retour,
         "label": label,
         "parametre": parametre,
+        "fiche": fiche_parametre(parametre["cdparametre"], parametre["libelle"],
+                                 next((r["limitequal"] for r in reversed(serie) if r["limitequal"]), "")),
         "inseecommune": inseecommune,
         "commune_label": commune_label,
         "cddept": cddept,

@@ -1,0 +1,9 @@
+{% if fiche %}
+<aside class="lab-fiche mb-3" aria-label="À propos de ce paramètre">
+  <p class="lab-fiche-titre mb-1"><i class="fas fa-flask" aria-hidden="true"></i> {% if fiche.famille %}En bref (explication de la famille){% else %}En bref{% endif %}</p>
+  <dl class="mb-0">
+    <dt>Qu'est-ce que c'est ?</dt><dd>{{ fiche.quoi }}</dd>
+    <dt>Pourquoi le surveiller ?</dt><dd class="mb-0">{{ fiche.sante }}</dd>
+  </dl>
+</aside>
+{% endif %}

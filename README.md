@@ -11,7 +11,7 @@ par le ministère chargé de la santé (base SISE-Eaux, prélèvements réalisé
 - **Back office** : tableau de bord, téléchargement et mise à jour des données depuis
   data.gouv.fr avec diagnostic des fichiers, import, consultation des tables et purge.
 
-Django 5.2 · DuckDB · Bootstrap 4 / AdminLTE 3 · Python 3.12
+Django 5.2 · DuckDB · Bootstrap 4 / AdminLTE 3 · Python 3.12 · version 1.2.0 ([notes de version](CHANGELOG.md))
 
 ![Page d'accueil](docs/screenshots/01-accueil.png)
 
@@ -80,6 +80,10 @@ référence de qualité en jaune, bornes basse et haute le cas échéant) sont t
 deux graphiques, et les mesures en dépassement sont marquées. Les mesures et la distribution
 s'**exportent en CSV** (séparateur « ; », virgule décimale, lisible directement par Excel
 ou LibreOffice).
+
+Un encadré « En bref » explique en deux phrases ce qu'est le paramètre et pourquoi on le
+surveille pour la santé (fiches dans `apps/waterdata/fiches_parametres.py` : ~110 paramètres
+détaillés, explication par famille pour les autres pesticides, PFAS, HAP et solvants).
 
 ![Évolution des nitrates avec la limite de qualité](docs/screenshots/06-graphique-parametre.png)
 

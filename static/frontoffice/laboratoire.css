@@ -218,3 +218,9 @@ tr[id^="param-"]:target > td { outline-color: var(--lab-accent); }
   .lab-404-case { animation: lab-404-flotte 4s ease-in-out infinite; }
   @keyframes lab-404-flotte { 50% { transform: rotate(-1deg) translateY(-6px); } }
 }
+
+/* Fiche explicative d'un paramètre */
+.lab-fiche { border: 1px solid var(--lab-trait); border-left: 4px solid var(--lab-accent); background: #fff; padding: .75rem 1rem; }
+.lab-fiche-titre { font-family: var(--lab-mono); font-size: .75rem; text-transform: uppercase; letter-spacing: .05em; color: var(--lab-accent-texte); }
+.lab-fiche dt { font-weight: 600; font-size: .9rem; }
+.lab-fiche dd { margin-bottom: .4rem; }
