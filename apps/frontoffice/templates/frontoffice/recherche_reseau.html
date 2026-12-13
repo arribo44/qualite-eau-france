@@ -4,7 +4,6 @@
 <h1 class="h3 mb-3">Recherche par réseau de distribution</h1>
 
 <form method="get" class="mb-4" role="search">
-  <input type="hidden" name="annee" value="{{ year|default:'' }}">
   <label for="reseau-q" class="font-weight-bold">Réseau, unité de gestion ou exploitant</label>
   <div class="d-flex flex-wrap align-items-start">
     <input type="text" name="q" value="{{ q }}" id="reseau-q" maxlength="100"
@@ -17,37 +16,17 @@
 
 {% if trop_court %}
   <div class="alert alert-info">Saisissez au moins {{ min_length }} caractères.</div>
-{% elif q %}
-  <p class="text-muted">{{ resultats|length }} prélèvement{{ resultats|length|pluralize }} trouvé{{ resultats|length|pluralize }} pour « {{ q }} »{% if year %} en {{ year }}{% endif %}.</p>
+{% elif q and stats.nb_prelevements %}
+  <h2 class="h4 mb-3">Résultats pour « {{ q }} »</h2>
+  {% include "frontoffice/_stats_resultats.html" %}
+  {% include "frontoffice/_filtres_resultats.html" %}
   {% if resultats %}
-  <div class="table-responsive">
-    <table class="table table-striped table-hover">
-      <thead>
-        <tr>
-          <th>Date</th>
-          <th>Commune</th>
-          <th>Réseau</th>
-          <th>Distributeur</th>
-          <th>Conclusion</th>
-          <th></th>
-        </tr>
-      </thead>
-      <tbody>
-        {% for r in resultats %}
-        <tr>
-          <td>{{ r.dateprel|default:"" }}</td>
-          <td>{{ r.nomcommuneprinc }}</td>
-          <td>{{ r.cdreseau }} — {{ r.ugelib }}</td>
-          <td>{{ r.distrlib }}</td>
-          <td>{{ r.conclusionprel }}</td>
-          <td><a href="{% url 'frontoffice:prelevement_detail' r.referenceprel %}?annee={{ year }}" class="btn btn-sm btn-outline-primary">Détail</a></td>
-        </tr>
-        {% endfor %}
-      </tbody>
-    </table>
-  </div>
+    {% include "frontoffice/_tableau_prelevements.html" with afficher_commune=True %}
   {% else %}
-    <div class="alert alert-info">Aucun résultat pour cette recherche{% if year %} en {{ year }}{% endif %}.</div>
+    <div class="alert alert-info">Aucun prélèvement ne correspond à ces filtres.
+      <a href="?q={{ q|urlencode }}">Réinitialiser les filtres</a></div>
   {% endif %}
+{% elif q %}
+  <div class="alert alert-warning">Aucun réseau, unité de gestion ou exploitant ne correspond à « {{ q }} ».</div>
 {% endif %}
 {% endblock %}

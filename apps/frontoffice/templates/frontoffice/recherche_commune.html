@@ -1,28 +1,5 @@
 {% extends "frontoffice/base.html" %}
 {% block title %}Recherche par commune{% endblock %}
-{% block extra_head %}
-<style>
-  .autocomplete-wrapper { position: relative; min-width: 300px; }
-  /* Couleurs explicites : le site est toujours clair (Bootstrap 4 n'a pas de
-     mode sombre), la liste ne doit donc pas suivre le thème sombre du système. */
-  .autocomplete-list {
-    position: absolute; top: 100%; left: 0; right: 0; z-index: 20;
-    background: #fff; color: #212529;
-    border: 1px solid #ced4da; border-top: none;
-    border-radius: 0 0 .25rem .25rem; max-height: 300px; overflow-y: auto;
-    box-shadow: 0 6px 14px rgba(0,0,0,.15); margin: 0; padding: 0; list-style: none;
-    font-size: 1rem;
-  }
-  .autocomplete-item {
-    padding: .55rem .75rem; cursor: pointer; color: #212529; line-height: 1.4;
-    border-bottom: 1px solid #f1f3f5;
-  }
-  .autocomplete-item:last-child { border-bottom: none; }
-  .autocomplete-item .insee { color: #5a6169; font-size: .875rem; margin-left: .5rem; }
-  .autocomplete-item.active, .autocomplete-item:hover { background: #0d6efd; color: #fff; }
-  .autocomplete-item.active .insee, .autocomplete-item:hover .insee { color: #fff; }
-</style>
-{% endblock %}
 {% block content %}
 <h1 class="h3 mb-3">Recherche par commune</h1>
 
@@ -31,7 +8,7 @@
   <div class="d-flex flex-wrap align-items-start">
     <div class="autocomplete-wrapper search-field mr-2 mb-2">
       <input type="text" name="q" value="{{ q }}" class="form-control" style="width:100%"
-             placeholder="Ex. : Niort ou 79191" id="commune-q" maxlength="100"
+             placeholder="Ex. : Toulouse ou 33063" id="commune-q" maxlength="100"
              aria-describedby="aide-commune"
              role="combobox" aria-expanded="false" aria-autocomplete="list" aria-controls="commune-suggestions">
       <ul class="autocomplete-list d-none" id="commune-suggestions" role="listbox"></ul>
@@ -147,79 +124,17 @@
   </ul>
   {% elif commune_label %}
   <h2 class="h4 mb-3">{{ commune_label }}</h2>
-  <div class="row mb-2">
-    <div class="col-md-3 col-6 mb-3">
-      <div class="card text-center h-100">
-        <div class="card-body">
-          <h3 class="mb-0">{{ stats.nb_annees }}</h3>
-          <div class="text-muted">Année(s)</div>
-        </div>
-      </div>
-    </div>
-    <div class="col-md-3 col-6 mb-3">
-      <div class="card text-center h-100">
-        <div class="card-body">
-          <h3 class="mb-0">{{ stats.nb_prelevements }}</h3>
-          <div class="text-muted">Prélèvements</div>
-        </div>
-      </div>
-    </div>
-    <div class="col-md-3 col-6 mb-3">
-      <div class="card text-center h-100 border-success">
-        <div class="card-body">
-          <h3 class="mb-0 text-success">{{ stats.nb_ok }}</h3>
-          <div class="text-muted">Conformes aux limites de qualité</div>
-        </div>
-      </div>
-    </div>
-    <div class="col-md-3 col-6 mb-3">
-      <div class="card text-center h-100 border-danger">
-        <div class="card-body">
-          <h3 class="mb-0 text-danger">{{ stats.nb_non_conformes }}</h3>
-          <div class="text-muted">Non conformes aux limites</div>
-        </div>
-      </div>
-    </div>
-  </div>
-  <p class="text-muted small mb-4">
-    Conformité bactériologique et physico-chimique aux <em>limites</em> de qualité (seuils sanitaires).
-    {% if stats.nb_derogations %}{{ stats.nb_derogations }} prélèvement{{ stats.nb_derogations|pluralize }} sous dérogation.{% endif %}
-    {% if stats.nb_ref_non_conformes %}{{ stats.nb_ref_non_conformes }} prélèvement{{ stats.nb_ref_non_conformes|pluralize }} non conforme{{ stats.nb_ref_non_conformes|pluralize }} aux <em>références</em> de qualité (indicateurs de fonctionnement, sans risque sanitaire direct).{% endif %}
-  </p>
-  {% if liste_tronquee %}
-  <div class="alert alert-secondary">Affichage des {{ resultats|length }} prélèvements les plus récents sur {{ stats.nb_prelevements }}.</div>
-  {% endif %}
+  {% include "frontoffice/_stats_resultats.html" %}
+  {% include "frontoffice/_filtres_resultats.html" %}
   {% else %}
     <div class="alert alert-warning">Aucune commune trouvée pour « {{ q }} ».</div>
   {% endif %}
 
   {% if resultats %}
-  <div class="table-responsive">
-    <table class="table table-striped table-hover">
-      <thead>
-        <tr>
-          <th>Date</th>
-          <th>Commune</th>
-          <th>Réseau</th>
-          <th>Distributeur</th>
-          <th>Conclusion</th>
-          <th></th>
-        </tr>
-      </thead>
-      <tbody>
-        {% for r in resultats %}
-        <tr>
-          <td>{{ r.dateprel|default:"" }}</td>
-          <td>{{ r.nomcommuneprinc }}</td>
-          <td>{{ r.cdreseau }} — {{ r.ugelib }}</td>
-          <td>{{ r.distrlib }}</td>
-          <td>{{ r.conclusionprel }}</td>
-          <td><a href="{% url 'frontoffice:prelevement_detail' r.referenceprel %}" class="btn btn-sm btn-outline-primary">Détail</a></td>
-        </tr>
-        {% endfor %}
-      </tbody>
-    </table>
-  </div>
+    {% include "frontoffice/_tableau_prelevements.html" with afficher_commune=False %}
+  {% elif commune_label and filtres_actifs %}
+    <div class="alert alert-info">Aucun prélèvement ne correspond à ces filtres.
+      <a href="?q={{ q|urlencode }}">Réinitialiser les filtres</a></div>
   {% elif commune_label %}
     <div class="alert alert-info">Aucun prélèvement trouvé pour cette commune.</div>
   {% endif %}

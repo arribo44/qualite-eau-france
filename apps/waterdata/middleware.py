@@ -1,6 +1,7 @@
 import logging
 
 from django.http import HttpResponse
+from django.template.loader import render_to_string
 
 from .duckdb_conn import DatabaseUnavailable
 
@@ -28,7 +29,12 @@ class DuckDBUnavailableMiddleware:
     def process_exception(self, request, exception):
         if isinstance(exception, DatabaseUnavailable):
             logger.warning("Base DuckDB indisponible : %s", exception)
-            response = HttpResponse(_MESSAGE, status=503)
+            try:
+                contenu = render_to_string("503.html")
+            except Exception:  # la page d'attente ne doit jamais elle-même planter
+                logger.exception("Gabarit 503 indisponible")
+                contenu = _MESSAGE
+            response = HttpResponse(contenu, status=503)
             response["Retry-After"] = "120"
             return response
         return None

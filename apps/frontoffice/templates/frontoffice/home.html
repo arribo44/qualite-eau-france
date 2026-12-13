@@ -1,36 +1,73 @@
 {% extends "frontoffice/base.html" %}
+{% load backoffice_extras %}
 {% block title %}Qualité de l'eau en France{% endblock %}
 {% block content %}
-<div class="jumbotron">
-  <h1 class="display-5">Qualité de l'eau distribuée en France</h1>
-  <p class="lead">
-    Consultez les résultats du contrôle sanitaire de l'eau du robinet, réalisé
-    par les Agences régionales de santé (ARS), commune par commune ou réseau
-    de distribution par réseau de distribution.
-  </p>
-  {% if not years %}
-    <div class="alert alert-warning">Aucune donnée n'est encore chargée. Revenez plus tard.</div>
-  {% endif %}
-</div>
+<section class="row align-items-center py-lg-4 mb-4">
+  <div class="col-lg-7 mb-4 mb-lg-0">
+    {% if kpi %}
+      <p class="lab-accroche mb-2">// {{ kpi.nb_resultats|milliers }} résultats d'analyses · {{ years|last }}–{{ years|first }}</p>
+    {% endif %}
+    <h1 class="lab-titre mb-3">L'eau du robinet, analysée paramètre par paramètre.</h1>
+    <p class="lab-intro mb-4">
+      pH, nitrates, pesticides, métaux, bactéries : chaque mesure du contrôle sanitaire
+      réalisé par les Agences régionales de santé, comparée à sa limite et à sa référence de qualité.
+    </p>
+    {% if not years %}
+      <div class="alert alert-warning">Aucune donnée n'est encore chargée. Revenez plus tard.</div>
+    {% endif %}
+    <form method="get" action="{% url 'frontoffice:recherche_parametre' %}" role="search" class="mb-2" style="max-width: 36rem">
+      <label for="accueil-q" class="lab-etiquette mb-1">Paramètre, sigle ou code</label>
+      <div class="input-group">
+        <input type="text" name="q" id="accueil-q" class="form-control" placeholder="nitrates, PB, 1340…" maxlength="100">
+        <div class="input-group-append">
+          <button type="submit" class="btn btn-primary">Analyser</button>
+        </div>
+      </div>
+    </form>
+  </div>
+  <div class="col-lg-5">
+    <nav class="lab-tuiles" aria-label="Paramètres fréquents">
+      {% for p in parametres %}
+      <a href="{% url 'frontoffice:recherche_parametre' %}?q={{ p.code }}" class="lab-tuile{% if p.accent %} lab-tuile-accent{% endif %}">
+        <span class="lab-tuile-code">{{ p.code }}</span>
+        <span class="lab-tuile-sym{% if p.symbole|length > 3 %} lab-tuile-sym-long{% endif %}">{{ p.symbole }}{% if p.indice %}<sub>{{ p.indice }}</sub>{% endif %}</span>
+        <span class="lab-tuile-info">{{ p.info }}</span>
+      </a>
+      {% endfor %}
+    </nav>
+  </div>
+</section>
 
-<div class="row">
-  <div class="col-md-6 mb-3">
-    <div class="card h-100">
-      <div class="card-body">
-        <h5 class="card-title"><i class="fas fa-map-marker-alt"></i> Recherche par commune</h5>
-        <p class="card-text">Retrouvez les prélèvements réalisés sur les réseaux qui alimentent votre commune.</p>
-        <a href="{% url 'frontoffice:recherche_commune' %}" class="btn btn-primary">Rechercher</a>
-      </div>
-    </div>
+<nav class="lab-entrees mb-4" aria-label="Types de recherche">
+  <a href="{% url 'frontoffice:recherche_commune' %}" class="lab-entree">
+    <span class="lab-entree-num">01 / COMMUNE</span>
+    <span class="lab-entree-titre">Recherche par commune</span>
+    <span class="lab-entree-texte">Les prélèvements des réseaux qui alimentent votre commune, par nom ou code Insee.</span>
+  </a>
+  <a href="{% url 'frontoffice:recherche_reseau' %}" class="lab-entree">
+    <span class="lab-entree-num">02 / RÉSEAU</span>
+    <span class="lab-entree-titre">Recherche par réseau</span>
+    <span class="lab-entree-texte">L'historique d'un réseau de distribution, d'une unité de gestion ou d'un exploitant.</span>
+  </a>
+  <a href="{% url 'frontoffice:recherche_parametre' %}" class="lab-entree">
+    <span class="lab-entree-num">03 / PARAMÈTRE</span>
+    <span class="lab-entree-titre">Recherche par paramètre</span>
+    <span class="lab-entree-texte">Valeurs, seuils, carte des départements et dépassements partout en France.</span>
+  </a>
+</nav>
+
+{% if kpi %}
+<section aria-labelledby="accueil-chiffres" class="mb-2">
+  <div class="d-flex justify-content-between align-items-baseline flex-wrap">
+    <h2 id="accueil-chiffres" class="lab-etiquette mb-2">La base en chiffres</h2>
+    <a href="{% url 'frontoffice:indicateurs' %}" class="lab-lien-mono mb-2">Indicateurs de non-conformité →</a>
   </div>
-  <div class="col-md-6 mb-3">
-    <div class="card h-100">
-      <div class="card-body">
-        <h5 class="card-title"><i class="fas fa-project-diagram"></i> Recherche par réseau</h5>
-        <p class="card-text">Retrouvez l'historique des prélèvements d'un réseau de distribution.</p>
-        <a href="{% url 'frontoffice:recherche_reseau' %}" class="btn btn-primary">Rechercher</a>
-      </div>
-    </div>
+  <div class="row">
+    <div class="col-md-3 col-6 mb-3"><div class="card h-100"><div class="card-body"><h3 class="h4 mb-0">{{ kpi.nb_prelevements|milliers }}</h3><div class="text-muted">prélèvements</div></div></div></div>
+    <div class="col-md-3 col-6 mb-3"><div class="card h-100"><div class="card-body"><h3 class="h4 mb-0">{{ kpi.nb_communes|milliers }}</h3><div class="text-muted">communes contrôlées</div></div></div></div>
+    <div class="col-md-3 col-6 mb-3"><div class="card h-100"><div class="card-body"><h3 class="h4 mb-0">{{ kpi.nb_reseaux|milliers }}</h3><div class="text-muted">réseaux de distribution</div></div></div></div>
+    <div class="col-md-3 col-6 mb-3"><div class="card h-100"><div class="card-body"><h3 class="h4 mb-0">{{ kpi.nb_parametres|milliers }}</h3><div class="text-muted">paramètres analysés</div></div></div></div>
   </div>
-</div>
+</section>
+{% endif %}
 {% endblock %}

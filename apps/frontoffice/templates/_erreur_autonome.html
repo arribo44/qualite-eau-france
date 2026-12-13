@@ -1,0 +1,75 @@
+{% load static %}<!DOCTYPE html>
+{% comment %}
+Gabarit des pages d'erreur 500 et 503. Volontairement autonome : il ne dépend
+ni de la requête, ni de la base, ni de base.html, ni de Bootstrap, pour
+s'afficher même quand le reste du site est en panne. Styles en ligne.
+{% endcomment %}
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  {% block meta %}{% endblock %}
+  <title>{% block title %}{% endblock %} · Qualité de l'eau</title>
+  <style>
+    @font-face { font-family: "IBM Plex Sans"; font-weight: 400 600; font-display: swap;
+      src: url("{% static 'frontoffice/fonts/ibm-plex-sans-variable.woff2' %}") format("woff2"); }
+    @font-face { font-family: "IBM Plex Mono"; font-weight: 400; font-display: swap;
+      src: url("{% static 'frontoffice/fonts/ibm-plex-mono-400.woff2' %}") format("woff2"); }
+    @font-face { font-family: "IBM Plex Mono"; font-weight: 600; font-display: swap;
+      src: url("{% static 'frontoffice/fonts/ibm-plex-mono-600.woff2' %}") format("woff2"); }
+    :root { --encre: #1C2430; --papier: #F7F6F1; --quadrillage: #ECEAE1; --trait: #D6D3C7;
+      --texte-3: #5B6270; --accent: #0F7C78; --accent-texte: #0F6B67; --alerte: #A61B1B;
+      --mono: "IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace;
+      --sans: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif; }
+    * { box-sizing: border-box; }
+    body { margin: 0; min-height: 100vh; display: flex; flex-direction: column; font-family: var(--sans);
+      color: var(--encre); line-height: 1.5;
+      background-color: var(--papier);
+      background-image: linear-gradient(var(--quadrillage) 1px, transparent 1px),
+                        linear-gradient(90deg, var(--quadrillage) 1px, transparent 1px);
+      background-size: 24px 24px; }
+    header { background: var(--encre); color: #fff; padding: .9rem 1.25rem; }
+    header a { color: #fff; text-decoration: none; font-weight: 600; display: inline-flex; align-items: center; gap: .6rem; }
+    .marque { font-family: var(--mono); font-size: .8rem; border: 2px solid #3FB8B2; padding: .1rem .35rem; }
+    main { flex: 1; width: 100%; max-width: 68rem; margin: 0 auto; padding: 3rem 1.25rem;
+      display: flex; flex-wrap: wrap; align-items: center; gap: 3rem; }
+    .case { flex: 0 0 auto; width: 13rem; margin: 0 auto; padding: 1rem 1.1rem; background: #fff;
+      border: 3px solid var(--encre); font-family: var(--mono); box-shadow: 8px 8px 0 var(--ombre, var(--accent));
+      transform: rotate(-3deg); display: flex; flex-direction: column; }
+    .case-num { font-weight: 600; }
+    .case-sym { font-size: 5rem; font-weight: 600; line-height: 1; margin: .4rem 0 .3rem; }
+    .case-nom { font-family: var(--sans); font-weight: 600; font-size: 1.05rem; }
+    .case-masse { font-size: .75rem; font-weight: 400; color: var(--texte-3); }
+    .texte { flex: 1 1 22rem; }
+    .accroche { font-family: var(--mono); font-size: .85rem; color: var(--accent-texte); margin: 0 0 .3rem; }
+    h1 { font-size: clamp(1.9rem, 5vw, 2.6rem); line-height: 1.15; margin: 0 0 1rem; }
+    p { margin: 0 0 1rem; }
+    .muted { color: var(--texte-3); }
+    table { border-collapse: collapse; width: 100%; max-width: 36rem; background: #fff; border: 1px solid var(--trait); margin-bottom: 1rem; }
+    th { font-family: var(--mono); font-size: .72rem; font-weight: 600; text-transform: uppercase; letter-spacing: .04em;
+      text-align: left; color: var(--texte-3); border-bottom: 2px solid var(--encre); padding: .4rem .5rem; }
+    td { padding: .4rem .5rem; border-top: 1px solid var(--trait); }
+    tr.ko td { background: #fbe3e6; } tr.ko td:first-child { box-shadow: inset 4px 0 0 var(--alerte); }
+    tr.attente td { background: #fff4d6; } tr.attente td:first-child { box-shadow: inset 4px 0 0 #9A6A00; }
+    .conclusion { border-left: 4px solid var(--alerte); background: #fbe3e6; padding: .8rem 1rem; margin-bottom: 1.5rem; }
+    .conclusion.attente { border-color: #9A6A00; background: #fff4d6; }
+    .boutons { display: flex; flex-wrap: wrap; gap: .5rem; }
+    .btn { display: inline-block; padding: .5rem .9rem; font-weight: 600; text-decoration: none;
+      border: 1px solid var(--encre); color: var(--encre); background: #fff; }
+    .btn-plein { background: var(--encre); color: #fff; }
+    .btn:hover, .btn:focus { background: var(--accent); border-color: var(--accent); color: #fff; }
+    footer { border-top: 2px solid var(--encre); padding: 1rem; text-align: center; font-family: var(--mono);
+      font-size: .75rem; color: var(--texte-3); }
+    {% block style %}{% endblock %}
+    @media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
+  </style>
+</head>
+<body>
+  <header><a href="/"><span class="marque">H₂O</span>Qualité de l'eau</a></header>
+  <main>
+    {% block contenu %}{% endblock %}
+  </main>
+  <footer>source : contrôle sanitaire de l'eau distribuée (SISE-Eaux) · ministère chargé de la santé · data.gouv.fr</footer>
+</body>
+</html>

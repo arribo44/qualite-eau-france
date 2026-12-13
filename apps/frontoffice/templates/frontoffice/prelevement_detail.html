@@ -1,6 +1,7 @@
 {% extends "frontoffice/base.html" %}
 {% block title %}Prélèvement {{ referenceprel }}{% endblock %}
 {% block content %}
+{% include "frontoffice/_retour.html" %}
 <h1 class="h3 mb-3">Prélèvement {{ referenceprel }}</h1>
 
 <div class="card mb-4">
@@ -9,14 +10,45 @@
       <dt class="col-sm-3">Date</dt><dd class="col-sm-9">{{ plv.dateprel|default:"" }} {{ plv.heureprel }}</dd>
       <dt class="col-sm-3">Commune</dt><dd class="col-sm-9">{{ plv.nomcommuneprinc }} ({{ plv.inseecommuneprinc }})</dd>
       <dt class="col-sm-3">Réseau</dt><dd class="col-sm-9">{{ plv.cdreseau }} — {{ plv.ugelib }}</dd>
+      {% if plv.reseaux|length > 1 %}
+      <dt class="col-sm-3">Autres réseaux concernés</dt>
+      <dd class="col-sm-9">
+        <ul class="list-unstyled mb-0">
+          {% for r in plv.reseaux %}{% if r.cdreseau != plv.cdreseau %}
+          <li>
+            <a href="?reseau={{ r.cdreseau|urlencode }}{% if request.GET.retour %}&amp;retour={{ request.GET.retour|urlencode }}{% endif %}">{{ r.cdreseau }}</a>
+            {% if r.ugelib %}— {{ r.ugelib }}{% endif %}
+            {% if r.cdreseauamont %}<span class="text-muted small">(alimenté par {{ r.cdreseauamont }}{% if r.pourcentdebit %}, {{ r.pourcentdebit }} du débit{% endif %})</span>{% endif %}
+          </li>
+          {% endif %}{% endfor %}
+        </ul>
+        <small class="text-muted">Un même prélèvement peut concerner un réseau et les réseaux qu'il alimente.</small>
+      </dd>
+      {% endif %}
       <dt class="col-sm-3">Distributeur</dt><dd class="col-sm-9">{{ plv.distrlib }}</dd>
       <dt class="col-sm-3">Maître d'ouvrage</dt><dd class="col-sm-9">{{ plv.moalib }}</dd>
       <dt class="col-sm-3">Conclusion</dt>
       <dd class="col-sm-9">
-        {% if "non conforme" in plv.conclusionprel|lower %}
-          <span class="badge badge-danger">{{ plv.conclusionprel }}</span>
-        {% else %}
-          <span class="badge badge-success">{{ plv.conclusionprel }}</span>
+        {# Couleur d'après les codes officiels de conformité, pas d'après le texte libre. #}
+        <div class="conclusion conclusion-{{ conformite.0 }}" role="status">
+          <span class="badge badge-{{ conformite.0 }} mb-1">{{ conformite.1 }}</span>
+          <div>{{ plv.conclusionprel|default:"Aucune conclusion renseignée." }}</div>
+        </div>
+        {% if ko_limites or ko_references %}
+        <ul class="ko-resume list-unstyled mt-2 mb-0">
+          {% if ko_limites %}
+          <li><i class="fas fa-times-circle text-ko-limite" aria-hidden="true"></i>
+            <strong>Limite{{ ko_limites|pluralize }} de qualité dépassée{{ ko_limites|pluralize }} :</strong>
+            {% for r in ko_limites %}<a href="#param-{{ r.cdparametre }}">{{ r.libwebparametre|default:r.libminparametre }}</a>{% if not forloop.last %}, {% endif %}{% endfor %}
+          </li>
+          {% endif %}
+          {% if ko_references %}
+          <li><i class="fas fa-exclamation-triangle text-ko-reference" aria-hidden="true"></i>
+            <strong>Référence{{ ko_references|pluralize }} de qualité dépassée{{ ko_references|pluralize }} :</strong>
+            {% for r in ko_references %}<a href="#param-{{ r.cdparametre }}">{{ r.libwebparametre|default:r.libminparametre }}</a>{% if not forloop.last %}, {% endif %}{% endfor %}
+          </li>
+          {% endif %}
+        </ul>
         {% endif %}
       </dd>
     </dl>
@@ -24,6 +56,12 @@
 </div>
 
 <h2 class="h5 mb-3">Paramètres analysés ({{ results|length }})</h2>
+{% if ko_limites or ko_references %}
+<p class="small text-muted mb-2">Les paramètres en dépassement sont surlignés et placés en tête du tableau :
+  {% if ko_limites %}<span class="ko-legende ko-legende-limite">limite de qualité dépassée</span>{% endif %}
+  {% if ko_references %}<span class="ko-legende ko-legende-reference">référence de qualité dépassée</span>{% endif %}
+</p>
+{% endif %}
 <div class="table-responsive">
   <table class="table table-sm table-striped">
     <thead>
@@ -39,16 +77,19 @@
     </thead>
     <tbody>
       {% for r in results %}
-      <tr>
-        <td>{{ r.libwebparametre|default:r.libminparametre }}</td>
-        <td>{% if r.qualitparam == "O" %}{{ r.rqana }}{% else %}{{ r.valtraduite }}{% endif %}</td>
+      <tr{% if r.ko %} class="ko-{{ r.ko }}" id="param-{{ r.cdparametre }}"{% endif %}>
+        <td>{{ r.libwebparametre|default:r.libminparametre }}
+          {% if r.ko == "limite" %}<span class="badge badge-danger ml-1">Limite dépassée</span>
+          {% elif r.ko == "reference" %}<span class="badge badge-warning ml-1">Référence dépassée</span>{% endif %}
+        </td>
+        <td>{% if r.qualitparam == "O" %}{{ r.rqana }}{% elif r.ko %}<strong>{{ r.valtraduite }}</strong>{% else %}{{ r.valtraduite }}{% endif %}</td>
         <td>{{ r.cdunitereferencesiseeaux }}</td>
-        <td>{{ r.limitequal|default:"—" }}</td>
-        <td>{{ r.refqual|default:"—" }}</td>
+        <td>{% if r.ko == "limite" %}<strong>{{ r.limitequal }}</strong>{% else %}{{ r.limitequal|default:"—" }}{% endif %}</td>
+        <td>{% if r.ko == "reference" %}<strong>{{ r.refqual }}</strong>{% else %}{{ r.refqual|default:"—" }}{% endif %}</td>
         <td>{% if r.insituana == "L" %}Laboratoire{% elif r.insituana == "T" %}Terrain{% endif %}</td>
         <td>
           {% if r.cdparametre in chart_codes %}
-          <a href="{% url 'frontoffice:graphique_parametre' plv.inseecommuneprinc r.cdparametre %}"
+          <a href="{% url 'frontoffice:graphique_parametre' plv.inseecommuneprinc r.cdparametre %}?retour={{ page_courante|urlencode }}"
              class="text-primary" title="Évolution de {{ r.libwebparametre|default:r.libminparametre }} à {{ plv.nomcommuneprinc }}">
             <i class="fas fa-chart-line"></i>
           </a>
@@ -61,4 +102,5 @@
     </tbody>
   </table>
 </div>
+{% include "frontoffice/_retour.html" %}
 {% endblock %}

@@ -9,6 +9,26 @@
   <style>
     /* Aide à la saisie et historique sous les champs de recherche */
     .search-field { flex: 1 1 320px; max-width: 520px; }
+    /* Liste de suggestions des champs de recherche (commune, paramètre) */
+  .autocomplete-wrapper { position: relative; min-width: 300px; }
+  /* Couleurs explicites : le site est toujours clair (Bootstrap 4 n'a pas de
+     mode sombre), la liste ne doit donc pas suivre le thème sombre du système. */
+  .autocomplete-list {
+    position: absolute; top: 100%; left: 0; right: 0; z-index: 20;
+    background: #fff; color: #212529;
+    border: 1px solid #ced4da; border-top: none;
+    border-radius: 0 0 .25rem .25rem; max-height: 300px; overflow-y: auto;
+    box-shadow: 0 6px 14px rgba(0,0,0,.15); margin: 0; padding: 0; list-style: none;
+    font-size: 1rem;
+  }
+  .autocomplete-item {
+    padding: .55rem .75rem; cursor: pointer; color: #212529; line-height: 1.4;
+    border-bottom: 1px solid #f1f3f5;
+  }
+  .autocomplete-item:last-child { border-bottom: none; }
+  .autocomplete-item .insee { color: #5a6169; font-size: .875rem; margin-left: .5rem; }
+  .autocomplete-item.active, .autocomplete-item:hover { background: #0d6efd; color: #fff; }
+  .autocomplete-item.active .insee, .autocomplete-item:hover .insee { color: #fff; }
     .search-help { max-width: 760px; color: #343a40; font-size: .95rem; }
     .search-help-text { color: #343a40; }
     .search-help-label { color: #495057; font-weight: 600; margin-right: .35rem; }
@@ -20,36 +40,136 @@
     .search-chip:hover, .search-chip:focus { background: #0b4fa8; border-color: #0b4fa8; color: #fff; text-decoration: none; }
     .search-chip-history { background: #f1f3f5; color: #212529; }
     .search-history-clear { color: #6c2a2a; font-size: .85rem; padding: 0 .25rem; vertical-align: baseline; }
+    /* Badges plus contrastés que ceux de Bootstrap 4 (texte blanc ≥ 4,5:1) */
+    .badge-success { background-color: #1e7e34; }
+    .badge-info { background-color: #0c6577; }
+    .badge-danger { background-color: #b21f2d; }
+    .badge-secondary { background-color: #5a6268; }
+    .badge-warning { background-color: #ffc107; color: #212529; }
+    /* Filtres des résultats */
+    .results-filters { background: #f8f9fa; border-color: #dee2e6; }
+    .results-filters label { color: #343a40; }
+    .results-count { color: #343a40; }
+    .results-reset { color: #8a1c1c; }
+    .results-perimeter { color: #343a40; }
+    .results-perimeter .list-inline-item { margin-right: 1.25rem; }
+    .results-perimeter i { color: #0b4fa8; margin-right: .2rem; }
+    /* Conclusion sanitaire d'un prélèvement : bloc qui passe à la ligne */
+    .conclusion { border-left: 4px solid; border-radius: .25rem; padding: .5rem .75rem;
+                  white-space: normal; overflow-wrap: anywhere; color: #212529; }
+    .conclusion-success { border-color: #1e7e34; background: #eaf6ec; }
+    .conclusion-danger { border-color: #b21f2d; background: #fbeaec; }
+    .conclusion-warning { border-color: #c69500; background: #fff8e1; }
+    .conclusion-info { border-color: #0c6577; background: #e6f4f7; }
+    .conclusion-secondary { border-color: #5a6268; background: #f1f3f5; }
+    /* Paramètres en dépassement (détail d'un prélèvement) */
+    .table tr.ko-limite > td { background: #fbe3e6; }
+    .table tr.ko-limite > td:first-child { box-shadow: inset 4px 0 0 #b21f2d; }
+    .table tr.ko-reference > td { background: #fff3cd; }
+    .table tr.ko-reference > td:first-child { box-shadow: inset 4px 0 0 #c69500; }
+    tr[id^="param-"] { scroll-margin-top: 8rem; }
+    tr[id^="param-"]:target > td { outline: 2px solid #0d47a1; outline-offset: -2px; }
+    .text-ko-limite { color: #b21f2d; }
+    .text-ko-reference { color: #8a6500; }
+    .ko-resume li { margin-bottom: .25rem; }
+    .ko-legende { display: inline-block; padding: 0 .4rem; margin-left: .25rem; border-radius: .2rem; color: #212529; }
+    .ko-legende-limite { background: #fbe3e6; border-left: 4px solid #b21f2d; }
+    .ko-legende-reference { background: #fff3cd; border-left: 4px solid #c69500; }
+    /* Carte choroplèthe par département (recherche par paramètre) */
+    .carte-conteneur { position: relative; max-width: 900px; margin: 0 auto; }
+    #carte-svg { width: 100%; height: auto; display: block; }
+    .carte-dept { stroke: #ffffff; stroke-width: 0.8; cursor: pointer; transition: opacity .1s; }
+    .carte-dept:hover, .carte-dept:focus { stroke: #212529; stroke-width: 1.6; outline: none; }
+    .carte-dept-actif { stroke: #212529; stroke-width: 2.4; }
+    .carte-encart { fill: none; stroke: #ced4da; stroke-width: 1; }
+    .carte-encart-titre { fill: #5a6268; font-size: 11px; }
+    .carte-infobulle { display: none; position: absolute; z-index: 5; pointer-events: none; max-width: 280px;
+      background: #fff; color: #212529; border: 1px solid #ced4da; border-radius: .25rem;
+      box-shadow: 0 4px 12px rgba(0,0,0,.15); padding: .4rem .6rem; font-size: .85rem; line-height: 1.35; }
+    .carte-legende { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem 1rem; font-size: .85rem; margin-top: .5rem; }
+    .carte-legende-titre { font-weight: 600; }
+    .carte-legende-item { display: inline-flex; align-items: center; }
+    .carte-pastille { display: inline-block; width: 14px; height: 14px; border-radius: 3px; margin-right: .35rem; }
+    .carte-pastille-vide { background: repeating-linear-gradient(45deg, #efefef 0 3px, #b5b5b5 3px 4.5px); }
+    .carte-tableau-defilant { max-height: 320px; overflow-y: auto; }
+    /* Ligne du prélèvement d'où l'on revient (ancre #plv-...) */
+    tr[id^="plv-"] { scroll-margin-top: 8rem; }
+    tr:target { outline: 3px solid #0b4fa8; outline-offset: -3px; }
+    tr:target td { background: #e7f0ff; }
+    /* Bouton « remonter en haut de page » */
+    .back-to-top {
+      position: fixed; right: 1.25rem; bottom: 1.25rem; z-index: 1030;
+      width: 3rem; height: 3rem; border-radius: 50%; border: none;
+      background: #0b4fa8; color: #fff; font-size: 1.25rem;
+      box-shadow: 0 4px 12px rgba(0,0,0,.25); cursor: pointer;
+      opacity: 0; visibility: hidden; transform: translateY(.75rem);
+      transition: opacity .2s, transform .2s, visibility .2s;
+    }
+    .back-to-top.visible { opacity: .9; visibility: visible; transform: none; }
+    .back-to-top:hover, .back-to-top:focus { opacity: 1; background: #083b7e; outline: none;
+      box-shadow: 0 0 0 .2rem rgba(11,79,168,.4), 0 4px 12px rgba(0,0,0,.25); }
+    @media (prefers-reduced-motion: reduce) { .back-to-top { transition: none; } }
   </style>
+  {# Thème « Laboratoire » : après les styles ci-dessus, qu'il habille. #}
+  <link rel="preload" href="{% static 'frontoffice/fonts/ibm-plex-sans-variable.woff2' %}" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="{% static 'frontoffice/laboratoire.css' %}">
   {% block extra_head %}{% endblock %}
 </head>
 <body>
-<nav class="navbar navbar-expand-lg navbar-dark bg-primary">
+{% with page=request.resolver_match.url_name %}
+<nav class="navbar navbar-expand-lg navbar-dark lab-nav" aria-label="Navigation principale">
   <div class="container">
-    <a class="navbar-brand" href="{% url 'frontoffice:home' %}"><i class="fas fa-tint"></i> Qualité de l'eau</a>
-    <button class="navbar-toggler" type="button" data-toggle="collapse" data-target="#navbarNav">
+    <a class="navbar-brand" href="{% url 'frontoffice:home' %}">
+      <span class="lab-case" aria-hidden="true"><span class="lab-case-num">18</span><span class="lab-case-sym">H<sub>2</sub>O</span></span>
+      Qualité de l'eau
+    </a>
+    <button class="navbar-toggler" type="button" data-toggle="collapse" data-target="#navbarNav"
+            aria-controls="navbarNav" aria-expanded="false" aria-label="Afficher le menu">
       <span class="navbar-toggler-icon"></span>
     </button>
     <div class="collapse navbar-collapse" id="navbarNav">
       <ul class="navbar-nav mr-auto">
-        <li class="nav-item"><a class="nav-link" href="{% url 'frontoffice:recherche_commune' %}">Recherche par commune</a></li>
-        <li class="nav-item"><a class="nav-link" href="{% url 'frontoffice:recherche_reseau' %}">Recherche par réseau</a></li>
+        <li class="nav-item"><a class="nav-link{% if page == 'recherche_commune' %} active{% endif %}" href="{% url 'frontoffice:recherche_commune' %}"{% if page == 'recherche_commune' %} aria-current="page"{% endif %}>Communes</a></li>
+        <li class="nav-item"><a class="nav-link{% if page == 'recherche_reseau' %} active{% endif %}" href="{% url 'frontoffice:recherche_reseau' %}"{% if page == 'recherche_reseau' %} aria-current="page"{% endif %}>Réseaux</a></li>
+        <li class="nav-item"><a class="nav-link{% if page == 'recherche_parametre' %} active{% endif %}" href="{% url 'frontoffice:recherche_parametre' %}"{% if page == 'recherche_parametre' %} aria-current="page"{% endif %}>Paramètres</a></li>
+        <li class="nav-item"><a class="nav-link{% if page == 'indicateurs' %} active{% endif %}" href="{% url 'frontoffice:indicateurs' %}"{% if page == 'indicateurs' %} aria-current="page"{% endif %}>Indicateurs</a></li>
       </ul>
-      <a href="{% url 'backoffice:login' %}" class="text-white-50 ml-3" title="Espace professionnel" style="opacity:.5">
-        <i class="fas fa-lock"></i>
+      <a href="{% url 'backoffice:login' %}" class="lab-nav-meta ml-lg-3" title="Espace professionnel">
+        <i class="fas fa-lock" aria-hidden="true"></i> Espace gestion
       </a>
     </div>
   </div>
 </nav>
+{% endwith %}
 
 <div class="container my-4">
   {% block content %}{% endblock %}
 </div>
 
-<footer class="text-center text-muted my-4">
-  <small>Données du contrôle sanitaire de l'eau distribuée (SISE-Eaux) — Ministère chargé de la santé.</small>
+<footer class="lab-pied text-center py-3 mt-4">
+  source : contrôle sanitaire de l'eau distribuée (SISE-Eaux) · ministère chargé de la santé · data.gouv.fr
 </footer>
 
+<button type="button" class="back-to-top" id="back-to-top" title="Remonter en haut de la page"
+        aria-label="Remonter en haut de la page">
+  <i class="fas fa-arrow-up" aria-hidden="true"></i>
+</button>
+<script>
+(function () {
+  var btn = document.getElementById('back-to-top');
+  var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  function update() { btn.classList.toggle('visible', window.scrollY > 300); }
+  window.addEventListener('scroll', update, { passive: true });
+  btn.addEventListener('click', function () {
+    window.scrollTo({ top: 0, behavior: reduce ? 'auto' : 'smooth' });
+    // Le focus revient en haut de page (navigation clavier / lecteur d'écran).
+    var target = document.querySelector('h1') || document.body;
+    target.setAttribute('tabindex', '-1');
+    target.focus({ preventScroll: true });
+  });
+  update();
+})();
+</script>
 <script src="{% static 'adminlte/plugins/jquery/jquery.min.js' %}"></script>
 <script src="{% static 'adminlte/plugins/bootstrap/js/bootstrap.bundle.min.js' %}"></script>
 </body>

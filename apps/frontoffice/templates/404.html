@@ -1,0 +1,44 @@
+{% extends "frontoffice/base.html" %}
+{% block title %}Page introuvable{% endblock %}
+
+{% block content %}
+<div class="row align-items-center py-4">
+  <div class="col-md-4 mb-4 text-center">
+    <div class="lab-404-case" aria-hidden="true">
+      <span class="lab-404-num">404</span>
+      <span class="lab-404-sym">Ø</span>
+      <span class="lab-404-nom">Introuvabilium</span>
+      <span class="lab-404-masse">masse : 0 page</span>
+    </div>
+  </div>
+  <div class="col-md-8">
+    <p class="lab-accroche mb-1">// erreur 404 · prélèvement n° {{ request.path|truncatechars:40 }}</p>
+    <h1 class="mb-3">Cette page s'est évaporée.</h1>
+    <p class="text-muted mb-3">Nous avons analysé l'échantillon : aucune trace de la page demandée.</p>
+
+    <div class="table-responsive mb-3" style="max-width: 36rem;">
+      <table class="table table-sm mb-0">
+        <thead><tr><th>Paramètre</th><th>Résultat</th><th>Limite de qualité</th></tr></thead>
+        <tbody>
+          <tr class="ko-limite"><td>Page demandée</td><td><strong>0 page</strong></td><td><strong>&gt;=1 page</strong></td></tr>
+          <tr class="ko-limite"><td>Liens cassés</td><td><strong>1</strong></td><td><strong>&lt;=0</strong></td></tr>
+          <tr><td>Eau du robinet</td><td>toujours là</td><td>—</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="alert alert-danger mb-4" role="note">
+      <strong>Conclusion :</strong> adresse non conforme aux exigences de navigation.
+      Recommandation : reprendre une recherche ci-dessous (consommation sans risque).
+    </div>
+
+    <div class="d-flex flex-wrap" style="gap: .5rem;">
+      <a href="{% url 'frontoffice:home' %}" class="btn btn-dark">Retour à l'accueil</a>
+      <a href="{% url 'frontoffice:recherche_commune' %}" class="btn btn-outline-dark">Communes</a>
+      <a href="{% url 'frontoffice:recherche_reseau' %}" class="btn btn-outline-dark">Réseaux</a>
+      <a href="{% url 'frontoffice:recherche_parametre' %}" class="btn btn-outline-dark">Paramètres</a>
+      <a href="{% url 'frontoffice:indicateurs' %}" class="btn btn-outline-dark">Indicateurs</a>
+    </div>
+  </div>
+</div>
+{% endblock %}

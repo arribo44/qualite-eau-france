@@ -1,0 +1,29 @@
+{% comment %}Liste des prélèvements. Contexte : resultats, afficher_commune (bool).{% endcomment %}
+<div class="table-responsive">
+  <table class="table table-striped table-hover">
+    <thead>
+      <tr>
+        <th>Date</th>
+        <th>Conformité</th>
+        {% if afficher_commune %}<th>Commune</th>{% endif %}
+        <th>Réseau</th>
+        <th>Distributeur</th>
+        <th>Conclusion</th>
+        <th></th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for r in resultats %}
+      <tr id="plv-{{ r.referenceprel }}-{{ r.cdreseau }}">
+        <td class="text-nowrap">{{ r.dateprel|date:"d/m/Y"|default:"" }}</td>
+        <td><span class="badge badge-{{ r.conformite.0 }}">{{ r.conformite.1 }}</span></td>
+        {% if afficher_commune %}<td>{{ r.nomcommuneprinc }}</td>{% endif %}
+        <td>{{ r.cdreseau }} — {{ r.ugelib }}</td>
+        <td>{{ r.distrlib }}</td>
+        <td>{{ r.conclusionprel }}</td>
+        <td><a href="{% url 'frontoffice:prelevement_detail' r.referenceprel %}?reseau={{ r.cdreseau|urlencode }}&amp;retour={{ request.get_full_path|urlencode }}" class="btn btn-sm btn-outline-primary">Détail</a></td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>

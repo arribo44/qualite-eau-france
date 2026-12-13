@@ -1,0 +1,327 @@
+{% load static %}
+{% comment %}
+Carte choroplèthe par département de la recherche par paramètre. Contexte :
+info, filtres, carte_ouverte. Les tracés (static/frontoffice/departements.json)
+et les valeurs (parametre_carte, JSON) ne sont chargés qu'à l'ouverture.
+{% endcomment %}
+<div class="collapse{% if carte_ouverte %} show{% endif %} mb-4" id="carte-panneau">
+  <div class="card">
+    <div class="card-header d-flex flex-wrap align-items-center justify-content-between">
+      <strong class="mr-3"><i class="fas fa-globe-europe" aria-hidden="true"></i>
+        Carte par département — {% if filtres.annee %}{{ filtres.annee }}{% else %}toutes les années{% endif %}</strong>
+      <div class="form-inline">
+        <label for="carte-metrique" class="small font-weight-bold mr-2">Afficher</label>
+        <select id="carte-metrique" class="custom-select custom-select-sm"></select>
+      </div>
+    </div>
+    <div class="card-body">
+      <p class="carte-etat text-muted mb-0" id="carte-etat" aria-live="polite">Chargement de la carte…</p>
+      <div class="carte-conteneur d-none" id="carte-conteneur">
+        <svg id="carte-svg" role="group" aria-label="Carte des départements" preserveAspectRatio="xMidYMid meet"></svg>
+        <div class="carte-infobulle" id="carte-infobulle" role="status"></div>
+      </div>
+      <div class="carte-legende d-none" id="carte-legende" aria-label="Légende"></div>
+      <p class="small text-muted mt-2 mb-1">
+        Survolez un département pour voir ses valeurs ; cliquez dessus pour afficher ses analyses ci-dessous.
+        Classes calculées sur la répartition des départements.
+      </p>
+      <button class="btn btn-link btn-sm px-0" type="button" data-toggle="collapse" data-target="#carte-tableau"
+              aria-expanded="false" aria-controls="carte-tableau">Voir les données en tableau</button>
+      <div class="collapse" id="carte-tableau">
+        <div class="table-responsive carte-tableau-defilant">
+          <table class="table table-sm mb-0">
+            <thead><tr><th>Département</th><th class="text-right" id="carte-tableau-titre">Valeur</th>
+              <th class="text-right">Analyses</th></tr></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </div>
+      <p class="small text-muted mb-0 mt-2">Fond de carte : contours administratifs Etalab (data.gouv.fr), Licence Ouverte 2.0.</p>
+    </div>
+  </div>
+</div>
+<script>
+// Exécuté après le chargement de la page : jQuery et Bootstrap sont en bas de page.
+document.addEventListener('DOMContentLoaded', function () {
+  var panneau = document.getElementById('carte-panneau');
+  var URL_DONNEES = '{% url "frontoffice:parametre_carte" %}?q={{ info.cdparametre|urlencode }}{% if filtres.annee %}&annee={{ filtres.annee }}{% endif %}';
+  var URL_TRACES = '{% static "frontoffice/departements.json" %}';
+  var DEPT_ACTIF = '{{ filtres.cddept|default:"" }}';
+  // Rampe séquentielle bleue à une teinte (paliers 250 → 700), validée :
+  // luminosité monotone, écarts visibles, premier palier ≥ 2:1 sur fond blanc.
+  var COULEURS = ['#84b9f3', '#519ced', '#2370cd', '#1757ac', '#0e3d7e'];
+  var ns = 'http://www.w3.org/2000/svg';
+  var charge = false, traces = null, donnees = null;
+
+  var svg = document.getElementById('carte-svg');
+  var etat = document.getElementById('carte-etat');
+  var infobulle = document.getElementById('carte-infobulle');
+  var choix = document.getElementById('carte-metrique');
+  var legende = document.getElementById('carte-legende');
+  var tbody = document.querySelector('#carte-tableau tbody');
+
+  function nombre(v, pct) {
+    if (v === null || v === undefined) return '—';
+    var d = Math.abs(v) >= 100 ? 0 : (Math.abs(v) >= 1 || v === 0 ? 1 : 3);
+    var t = v.toLocaleString('fr-FR', { maximumFractionDigits: d });
+    return pct ? t + ' %' : t;
+  }
+  function arrondi(v) {  // seuil de classe lisible : 2 chiffres significatifs
+    if (v === 0) return 0;
+    var p = Math.pow(10, Math.floor(Math.log10(Math.abs(v))) - 1);
+    return Math.round(v / p) * p;
+  }
+  function quantiles(valeurs, n) {
+    var tri = valeurs.slice().sort(function (a, b) { return a - b; });
+    var seuils = [];
+    for (var i = 1; i < n; i++) {
+      var s = arrondi(tri[Math.min(tri.length - 1, Math.floor(i * tri.length / n))]);
+      if (!seuils.length || s > seuils[seuils.length - 1]) seuils.push(s);
+    }
+    return seuils;
+  }
+  // Classes : « 0 » est une classe à part quand des départements sont à zéro
+  // (cas fréquent : aucun dépassement, médiane nulle des pesticides) ; le
+  // reste est réparti en quantiles, 5 classes au plus.
+  function classes(metrique, valeurs) {
+    var u = metrique.unite && !metrique.pct ? ' ' + metrique.unite : '';
+    function f(v) { return nombre(v, metrique.pct); }
+    var aZero = valeurs.some(function (v) { return v === 0; });
+    var base = aZero ? valeurs.filter(function (v) { return v > 0; }) : valeurs;
+    var res = [];
+    if (aZero) res.push({ zero: true, label: f(0) + u });
+    if (!base.length) return res;
+    var mini = Math.min.apply(null, base), maxi = Math.max.apply(null, base);
+    var seuils = quantiles(base, aZero ? 4 : 5).filter(function (s) { return s > mini; });
+    [aZero ? 1e-12 : -Infinity].concat(seuils).forEach(function (b, i) {
+      var haut = i < seuils.length ? seuils[i] : null, label;
+      if (i === 0 && haut === null) label = aZero ? 'plus de 0' : f(mini) + ' à ' + f(maxi);
+      else if (i === 0) label = (aZero ? 'plus de 0 à moins de ' : 'moins de ') + f(haut);
+      else if (haut === null) label = f(b) + u + ' ou plus';
+      else label = f(b) + ' à moins de ' + f(haut);
+      res.push({ min: b, label: haut === null && i > 0 ? label : label + u });
+    });
+    return res;
+  }
+  function classeDe(cls, v) {
+    if (v === 0 && cls[0].zero) return 0;
+    for (var i = cls.length - 1; i >= 0; i--) {
+      if (!cls[i].zero && v >= cls[i].min) return i;
+    }
+    return 0;
+  }
+  // Couleurs réparties sur toute la rampe quand il y a moins de 5 classes.
+  function paletteDe(n) {
+    if (n <= 1) return [COULEURS[2]];
+    var p = [];
+    for (var i = 0; i < n; i++) p.push(COULEURS[Math.round(i * (COULEURS.length - 1) / (n - 1))]);
+    return p;
+  }
+
+  function lienDept(code) {
+    var p = new URLSearchParams(window.location.search);
+    p.set('cddept', code);
+    p.set('carte', '1');
+    return '?' + p.toString() + '#filtres-resultats';
+  }
+
+  function dessiner() {
+    var metrique = donnees.metriques[choix.selectedIndex];
+    var valeurs = [];
+    Object.keys(donnees.departements).forEach(function (c) {
+      var v = donnees.departements[c][metrique.cle];
+      if (v !== null && v !== undefined) valeurs.push(v);
+    });
+    var cls = classes(metrique, valeurs);
+    var palette = paletteDe(cls.length);
+
+    svg.querySelectorAll('path.carte-dept').forEach(function (path) {
+      var d = donnees.departements[path.dataset.code];
+      var v = d ? d[metrique.cle] : null;
+      if (v === null || v === undefined) {
+        path.setAttribute('fill', 'url(#carte-sans-donnees)');
+        path.dataset.valeur = '';
+      } else {
+        path.setAttribute('fill', palette[classeDe(cls, v)]);
+        path.dataset.valeur = v;
+      }
+    });
+
+    legende.innerHTML = '';
+    var titre = document.createElement('span');
+    titre.className = 'carte-legende-titre';
+    titre.textContent = metrique.label + (metrique.unite && !metrique.pct ? ' (' + metrique.unite + ')' : '') + ' :';
+    legende.appendChild(titre);
+    cls.forEach(function (c, i) {
+      var item = document.createElement('span');
+      item.className = 'carte-legende-item';
+      var pastille = document.createElement('span');
+      pastille.className = 'carte-pastille';
+      pastille.style.background = palette[i];
+      item.appendChild(pastille);
+      item.appendChild(document.createTextNode(c.label));
+      legende.appendChild(item);
+    });
+    var sans = document.createElement('span');
+    sans.className = 'carte-legende-item';
+    sans.innerHTML = '<span class="carte-pastille carte-pastille-vide"></span>';
+    sans.appendChild(document.createTextNode('Pas d\'analyse'));
+    legende.appendChild(sans);
+
+    // Tableau (alternative accessible à la carte), du plus élevé au plus bas.
+    document.getElementById('carte-tableau-titre').textContent = metrique.label;
+    tbody.innerHTML = '';
+    traces.departements.filter(function (t) { return !t.encart; }).concat(
+      traces.departements.filter(function (t) { return t.encart; })
+    ).filter(function (t, i, tous) {
+      return tous.findIndex(function (u) { return u.code === t.code; }) === i;
+    }).map(function (t) {
+      var d = donnees.departements[t.code];
+      return { code: t.code, nom: t.nom, v: d ? d[metrique.cle] : null, n: d ? d.n : 0 };
+    }).sort(function (a, b) {
+      return (b.v === null ? -Infinity : b.v) - (a.v === null ? -Infinity : a.v) || a.code.localeCompare(b.code);
+    }).forEach(function (r) {
+      var tr = document.createElement('tr');
+      var td1 = document.createElement('td');
+      var a = document.createElement('a');
+      a.href = lienDept(r.code);
+      a.textContent = r.code + ' — ' + r.nom;
+      td1.appendChild(a);
+      var td2 = document.createElement('td');
+      td2.className = 'text-right';
+      td2.textContent = nombre(r.v, metrique.pct) + (r.v !== null && metrique.unite && !metrique.pct ? ' ' + metrique.unite : '');
+      var td3 = document.createElement('td');
+      td3.className = 'text-right';
+      td3.textContent = nombre(r.n, false);
+      tr.appendChild(td1); tr.appendChild(td2); tr.appendChild(td3);
+      tbody.appendChild(tr);
+    });
+  }
+
+  function montrerInfobulle(path, evt) {
+    var metrique = donnees.metriques[choix.selectedIndex];
+    var d = donnees.departements[path.dataset.code];
+    infobulle.innerHTML = '';
+    var t = document.createElement('strong');
+    t.textContent = path.dataset.code + ' — ' + path.dataset.nom;
+    infobulle.appendChild(t);
+    var lignes = [];
+    if (!d) {
+      lignes.push('Aucune analyse');
+    } else {
+      lignes.push(metrique.label + ' : ' + nombre(d[metrique.cle], metrique.pct) + (metrique.unite && !metrique.pct ? ' ' + metrique.unite : ''));
+      if (metrique.cle !== 'n') lignes.push('Analyses : ' + nombre(d.n, false));
+      if (metrique.cle === 'pct_limite') lignes.push('Dépassements de la limite : ' + nombre(d.ko_limite, false));
+      if (metrique.cle === 'pct_reference') lignes.push('Dépassements de la référence : ' + nombre(d.ko_reference, false));
+      lignes.push('Cliquer pour voir les analyses');
+    }
+    lignes.forEach(function (l, i) {
+      var div = document.createElement('div');
+      if (i === lignes.length - 1 && d) div.className = 'text-muted';
+      div.textContent = l;
+      infobulle.appendChild(div);
+    });
+    var boite = svg.parentNode.getBoundingClientRect();
+    var x, y;
+    if (evt && evt.clientX !== undefined && evt.type !== 'focus') {
+      x = evt.clientX - boite.left; y = evt.clientY - boite.top;
+    } else {
+      var r = path.getBoundingClientRect();
+      x = r.left + r.width / 2 - boite.left; y = r.top + r.height / 2 - boite.top;
+    }
+    infobulle.style.display = 'block';
+    var gauche = x + 14, haut = y + 14;
+    if (gauche + infobulle.offsetWidth > boite.width) gauche = x - infobulle.offsetWidth - 14;
+    if (haut + infobulle.offsetHeight > boite.height) haut = y - infobulle.offsetHeight - 14;
+    infobulle.style.left = Math.max(0, gauche) + 'px';
+    infobulle.style.top = Math.max(0, haut) + 'px';
+  }
+  function cacherInfobulle() { infobulle.style.display = 'none'; }
+
+  function construire() {
+    svg.setAttribute('viewBox', traces.viewBox);
+    var defs = document.createElementNS(ns, 'defs');
+    defs.innerHTML = '<pattern id="carte-sans-donnees" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">' +
+      '<rect width="6" height="6" fill="#efefef"></rect><line x1="0" y1="0" x2="0" y2="6" stroke="#b5b5b5" stroke-width="1.5"></line></pattern>';
+    svg.appendChild(defs);
+    traces.encarts.forEach(function (e) {
+      var r = document.createElementNS(ns, 'rect');
+      r.setAttribute('x', e.x); r.setAttribute('y', e.y);
+      r.setAttribute('width', e.w); r.setAttribute('height', e.h);
+      r.setAttribute('class', 'carte-encart');
+      svg.appendChild(r);
+      var t = document.createElementNS(ns, 'text');
+      t.setAttribute('x', e.x + 5); t.setAttribute('y', e.y + 13);
+      t.setAttribute('class', 'carte-encart-titre');
+      t.textContent = e.label;
+      svg.appendChild(t);
+    });
+    var actifs = [];
+    traces.departements.forEach(function (t) {
+      var p = document.createElementNS(ns, 'path');
+      p.setAttribute('d', t.d);
+      p.setAttribute('class', 'carte-dept');
+      p.dataset.code = t.code;
+      p.dataset.nom = t.nom;
+      p.setAttribute('tabindex', '0');
+      p.setAttribute('role', 'link');
+      p.setAttribute('aria-label', t.code + ' ' + t.nom);
+      p.addEventListener('mousemove', function (evt) { montrerInfobulle(p, evt); });
+      p.addEventListener('mouseleave', cacherInfobulle);
+      p.addEventListener('focus', function (evt) { montrerInfobulle(p, evt); });
+      p.addEventListener('blur', cacherInfobulle);
+      p.addEventListener('click', function () { window.location.href = lienDept(t.code); });
+      p.addEventListener('keydown', function (evt) {
+        if (evt.key === 'Enter' || evt.key === ' ') { evt.preventDefault(); window.location.href = lienDept(t.code); }
+      });
+      svg.appendChild(p);
+      if (t.code === DEPT_ACTIF) actifs.push(p);
+    });
+    // Département filtré : contour marqué, dessiné au-dessus des voisins.
+    actifs.forEach(function (p) { p.classList.add('carte-dept-actif'); svg.appendChild(p); });
+  }
+
+  function charger() {
+    if (charge) return;
+    charge = true;
+    Promise.all([
+      fetch(URL_TRACES).then(function (r) { if (!r.ok) throw r; return r.json(); }),
+      fetch(URL_DONNEES).then(function (r) { if (!r.ok) throw r; return r.json(); })
+    ]).then(function (res) {
+      traces = res[0]; donnees = res[1];
+      donnees.metriques.forEach(function (m) {
+        var o = document.createElement('option');
+        o.textContent = m.label;
+        choix.appendChild(o);
+      });
+      construire();
+      dessiner();
+      etat.classList.add('d-none');
+      document.getElementById('carte-conteneur').classList.remove('d-none');
+      legende.classList.remove('d-none');
+    }).catch(function () {
+      charge = false;
+      etat.textContent = 'La carte n\'a pas pu être chargée. Réessayez dans un instant.';
+    });
+  }
+
+  choix.addEventListener('change', dessiner);
+  // Ouverture : chargement à la demande, et carte gardée ouverte quand on
+  // change de filtre (champ « carte » transmis avec le formulaire).
+  function memoriser(ouverte) {
+    var form = document.getElementById('filtres-resultats');
+    if (!form) return;
+    var champ = form.querySelector('input[name="carte"]');
+    if (ouverte && !champ) {
+      champ = document.createElement('input');
+      champ.type = 'hidden'; champ.name = 'carte'; champ.value = '1';
+      form.appendChild(champ);
+    } else if (!ouverte && champ) {
+      champ.remove();
+    }
+  }
+  $(panneau).on('show.bs.collapse', function (evt) { if (evt.target === panneau) { charger(); memoriser(true); } });
+  $(panneau).on('hide.bs.collapse', function (evt) { if (evt.target === panneau) memoriser(false); });
+  if (panneau.classList.contains('show')) { charger(); memoriser(true); }
+});
+</script>

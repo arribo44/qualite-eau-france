@@ -1,0 +1,200 @@
+{% extends "frontoffice/base.html" %}
+{% load backoffice_extras %}
+{% block title %}Indicateurs de non-conformité{% endblock %}
+
+{% block content %}
+<p class="lab-accroche mb-1">// indicateurs · {% if annee %}{{ annee }}{% else %}{{ years|last }}–{{ years|first }}{% endif %} · {{ nature_libelle|lower }}</p>
+<h1 class="mb-2">Où l'eau est-elle le plus souvent non conforme ?</h1>
+<p class="text-muted mb-3" style="max-width: 52rem;">
+  Classements calculés sur les prélèvements du contrôle sanitaire. Un prélèvement est
+  <strong>non conforme</strong> quand au moins un paramètre dépasse sa <em>limite</em> de qualité
+  (seuil sanitaire). Les dépassements de <em>références</em> de qualité (indicateurs de fonctionnement,
+  sans risque sanitaire direct) sont comptés à part.
+</p>
+
+<form method="get" class="resultats-filtres mb-4" aria-label="Filtres des indicateurs">
+  <div class="form-row align-items-end">
+    <div class="col-sm-4 col-md-3 mb-2">
+      <label for="f-annee" class="lab-etiquette mb-1">Année</label>
+      <select id="f-annee" name="annee" class="custom-select custom-select-sm" onchange="this.form.submit()">
+        <option value="">Toutes ({{ years|last }}–{{ years|first }})</option>
+        {% for y in years %}<option value="{{ y }}"{% if y == annee %} selected{% endif %}>{{ y }}</option>{% endfor %}
+      </select>
+    </div>
+    <div class="col-sm-6 col-md-4 mb-2">
+      <label for="f-nature" class="lab-etiquette mb-1">Nature de la non-conformité</label>
+      <select id="f-nature" name="nature" class="custom-select custom-select-sm" onchange="this.form.submit()">
+        {% for k, lib in natures %}<option value="{{ k }}"{% if k == nature %} selected{% endif %}>{{ lib }}</option>{% endfor %}
+      </select>
+    </div>
+    <div class="col-auto mb-2"><noscript><button type="submit" class="btn btn-sm btn-dark">Appliquer</button></noscript></div>
+  </div>
+</form>
+
+{% if not data %}
+<div class="alert alert-info">Aucune donnée n'est encore chargée.</div>
+{% else %}
+
+<section aria-labelledby="ind-chiffres" class="mb-4">
+  <h2 id="ind-chiffres" class="sr-only">Chiffres clés</h2>
+  <div class="row">
+    <div class="col-lg-3 col-6 mb-3"><div class="card h-100"><div class="card-body">
+      <h3 class="h4 mb-0">{{ data.prelevements|milliers }}</h3>
+      <div class="text-muted">prélèvements analysés</div>
+    </div></div></div>
+    <div class="col-lg-3 col-6 mb-3"><div class="card h-100 border-danger"><div class="card-body">
+      <h3 class="h4 mb-0 text-danger">{{ data.taux|floatformat:1 }} %</h3>
+      <div class="text-muted">non conformes ({{ data.non_conformes|milliers }})</div>
+      <small class="text-muted">bactério {{ data.taux_bacterio|floatformat:1 }} % · physico-chimie {{ data.taux_chimique|floatformat:1 }} %</small>
+    </div></div></div>
+    <div class="col-lg-3 col-6 mb-3"><div class="card h-100"><div class="card-body">
+      <h3 class="h4 mb-0">{{ data.communes_nc|milliers }}</h3>
+      <div class="text-muted">communes touchées au moins une fois</div>
+      <small class="text-muted">{{ data.taux_communes|floatformat:1 }} % des {{ data.communes|milliers }} communes{% if data.communes_recurrentes is not None %} · <strong>{{ data.communes_recurrentes|milliers }}</strong> chaque année{% endif %}</small>
+    </div></div></div>
+    <div class="col-lg-3 col-6 mb-3"><div class="card h-100 border-warning"><div class="card-body">
+      <h3 class="h4 mb-0">{{ data.taux_references|floatformat:1 }} %</h3>
+      <div class="text-muted">avec une référence dépassée</div>
+      <small class="text-muted">{{ data.references|milliers }} prélèvements</small>
+    </div></div></div>
+  </div>
+</section>
+
+{% if data.par_annee|length > 1 %}
+<section aria-labelledby="ind-annees" class="mb-4">
+  <h2 id="ind-annees" class="h5">Évolution par année</h2>
+  <div class="ind-legende mb-2" aria-hidden="true">
+    <span><i class="ind-cle ind-barre-bact"></i>Bactériologique</span>
+    <span><i class="ind-cle ind-barre-chim"></i>Physico-chimique</span>
+  </div>
+  <div class="table-responsive"><table class="table table-sm ind-table">
+    <thead><tr><th>Année</th><th class="text-right">Prélèvements</th><th class="text-right">Non conformes</th><th class="text-right">Taux</th><th style="width:38%">Bactério / physico-chimie</th><th class="text-right">Communes touchées</th></tr></thead>
+    <tbody>
+    {% for a in data.par_annee %}
+      <tr>
+        <td class="text-monospace">{{ a.annee }}</td>
+        <td class="text-right">{{ a.prelevements|milliers }}</td>
+        <td class="text-right">{{ a.non_conformes|milliers }}</td>
+        <td class="text-right"><strong>{{ a.taux|floatformat:1 }} %</strong></td>
+        <td>
+          <div class="ind-barre-ligne"><span class="ind-barre ind-barre-bact" style="width: {{ a.barre_bacterio }}%"></span><span class="ind-val">{{ a.taux_bacterio|floatformat:1 }} %</span></div>
+          <div class="ind-barre-ligne"><span class="ind-barre ind-barre-chim" style="width: {{ a.barre_chimique }}%"></span><span class="ind-val">{{ a.taux_chimique|floatformat:1 }} %</span></div>
+        </td>
+        <td class="text-right">{{ a.communes_nc|milliers }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+</section>
+{% endif %}
+
+<div class="row">
+  <section class="col-lg-6 mb-4" aria-labelledby="ind-depts">
+    <h2 id="ind-depts" class="h5">Départements au taux le plus élevé</h2>
+    <p class="small text-muted mb-2">Parmi les départements d'au moins {{ minimums.departement|milliers }} prélèvements.</p>
+    <div class="table-responsive"><table class="table table-sm ind-table">
+      <thead><tr><th>Département</th><th style="width:40%">Taux</th><th class="text-right">Non conf.</th><th class="text-right">Communes</th></tr></thead>
+      <tbody>
+      {% for d in data.departements %}
+        <tr>
+          <td><span class="text-monospace">{{ d.cddept }}</span> {{ d.nom }}</td>
+          <td><div class="ind-barre-ligne"><span class="ind-barre" style="width: {{ d.barre }}%"></span><span class="ind-val">{{ d.taux|floatformat:1 }} %</span></div></td>
+          <td class="text-right">{{ d.non_conformes|milliers }} <span class="text-muted small">/ {{ d.prelevements|milliers }}</span></td>
+          <td class="text-right">{{ d.communes_nc|milliers }}</td>
+        </tr>
+      {% empty %}<tr><td colspan="4" class="text-muted">Aucun département.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table></div>
+  </section>
+
+  <section class="col-lg-6 mb-4" aria-labelledby="ind-params">
+    <h2 id="ind-params" class="h5">Paramètres en cause</h2>
+    <p class="small text-muted mb-2">Part des prélèvements non conformes où ce paramètre dépasse sa limite (un prélèvement peut en compter plusieurs).</p>
+    <div class="table-responsive"><table class="table table-sm ind-table">
+      <thead><tr><th>Paramètre</th><th style="width:40%">Part</th><th class="text-right">Prélèv.</th></tr></thead>
+      <tbody>
+      {% for p in data.parametres %}
+        <tr>
+          <td><a href="{% url 'frontoffice:recherche_parametre' %}?q={{ p.cdparametre|urlencode }}&amp;depassement=limite{% if annee %}&amp;annee={{ annee }}{% endif %}">{{ p.libelle }}</a></td>
+          <td><div class="ind-barre-ligne"><span class="ind-barre" style="width: {{ p.barre }}%"></span><span class="ind-val">{{ p.part|floatformat:1 }} %</span></div></td>
+          <td class="text-right">{{ p.prelevements|milliers }}</td>
+        </tr>
+      {% empty %}<tr><td colspan="3" class="text-muted">Aucun dépassement chiffré.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table></div>
+  </section>
+</div>
+
+<section aria-labelledby="ind-communes" class="mb-4">
+  <h2 id="ind-communes" class="h5">Communes les plus souvent touchées</h2>
+  <p class="small text-muted mb-2">
+    Classées par nombre de prélèvements non conformes, parmi les communes d'au moins {{ minimums.commune }} prélèvements.
+    {% if not annee %}La colonne « Années touchées » montre la récurrence du problème.{% endif %}
+    Les grandes villes ont plus de prélèvements : comparez aussi le taux.
+  </p>
+  <div class="table-responsive"><table class="table table-sm ind-table">
+    <thead><tr><th>Commune</th><th>Dépt</th><th class="text-right">Non conformes</th><th class="text-right">Prélèvements</th><th class="text-right">Taux</th>{% if not annee %}<th>Années touchées</th>{% endif %}<th></th></tr></thead>
+    <tbody>
+    {% for c in data.communes_top %}
+      <tr>
+        <td>{{ c.nom }} <span class="text-muted text-monospace small">{{ c.insee }}</span></td>
+        <td class="text-monospace">{{ c.cddept }}</td>
+        <td class="text-right"><strong>{{ c.non_conformes|milliers }}</strong></td>
+        <td class="text-right">{{ c.prelevements|milliers }}</td>
+        <td class="text-right">{{ c.taux|floatformat:1 }} %</td>
+        {% if not annee %}<td class="text-nowrap">{% for y in years reversed %}<span class="ind-annee{% if y in c.annees %} ind-annee-on{% endif %}" title="{{ y }}{% if y in c.annees %} : non-conformité{% else %} : aucune{% endif %}">{{ y|stringformat:"d"|slice:"2:" }}</span>{% endfor %}<span class="sr-only">{{ c.annees|length }} année(s) touchée(s)</span></td>{% endif %}
+        <td class="text-right"><a href="{% url 'frontoffice:recherche_commune' %}?q={{ c.insee|urlencode }}&amp;conformite=non_conforme{% if annee %}&amp;annee={{ annee }}{% endif %}" class="text-nowrap">Voir <span class="sr-only">les prélèvements non conformes de {{ c.nom }}</span>→</a></td>
+      </tr>
+    {% empty %}<tr><td colspan="7" class="text-muted">Aucune commune.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+</section>
+
+<div class="row">
+  <section class="col-lg-6 mb-4" aria-labelledby="ind-reseaux">
+    <h2 id="ind-reseaux" class="h5">Réseaux les plus souvent touchés</h2>
+    <p class="small text-muted mb-2">Réseaux d'au moins {{ minimums.reseau }} prélèvements.</p>
+    <div class="table-responsive"><table class="table table-sm ind-table">
+      <thead><tr><th>Réseau</th><th class="text-right">Non conf.</th><th class="text-right">Taux</th></tr></thead>
+      <tbody>
+      {% for r in data.reseaux %}
+        <tr>
+          <td><a href="{% url 'frontoffice:recherche_reseau' %}?q={{ r.cdreseau|urlencode }}&amp;conformite=non_conforme{% if annee %}&amp;annee={{ annee }}{% endif %}" class="text-monospace">{{ r.cdreseau }}</a> {{ r.ugelib|default:"" }}</td>
+          <td class="text-right"><strong>{{ r.non_conformes|milliers }}</strong> <span class="text-muted small">/ {{ r.prelevements|milliers }}</span></td>
+          <td class="text-right">{{ r.taux|floatformat:1 }} %</td>
+        </tr>
+      {% empty %}<tr><td colspan="3" class="text-muted">Aucun réseau.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table></div>
+  </section>
+
+  <section class="col-lg-6 mb-4" aria-labelledby="ind-distrib">
+    <h2 id="ind-distrib" class="h5">Distributeurs au taux le plus élevé</h2>
+    <p class="small text-muted mb-2">Distributeurs d'au moins {{ minimums.distributeur|milliers }} prélèvements.</p>
+    <div class="table-responsive"><table class="table table-sm ind-table">
+      <thead><tr><th>Distributeur</th><th class="text-right">Non conf.</th><th class="text-right">Taux</th></tr></thead>
+      <tbody>
+      {% for d in data.distributeurs %}
+        <tr>
+          <td>{{ d.nom }}</td>
+          <td class="text-right"><strong>{{ d.non_conformes|milliers }}</strong> <span class="text-muted small">/ {{ d.prelevements|milliers }}</span></td>
+          <td class="text-right">{{ d.taux|floatformat:1 }} %</td>
+        </tr>
+      {% empty %}<tr><td colspan="3" class="text-muted">Aucun distributeur.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table></div>
+  </section>
+</div>
+
+<p class="small text-muted">
+  Lecture : un prélèvement rattaché à plusieurs réseaux n'est compté qu'une fois (sauf dans le classement des réseaux).
+  Un taux élevé peut refléter un problème ponctuel suivi de contrôles renforcés ;
+  ces chiffres décrivent les résultats du contrôle sanitaire, pas un risque individuel.
+</p>
+{% endif %}
+{% endblock %}

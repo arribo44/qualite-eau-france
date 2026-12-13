@@ -1,39 +1,206 @@
 {% extends "backoffice/base.html" %}
+{% load backoffice_extras %}
 {% block title %}Tableau de bord{% endblock %}
 {% block page_title %}Tableau de bord{% endblock %}
+{% block extra_head %}
+<style>
+  .kpi .inner h3 { font-size: 1.9rem; white-space: nowrap; }
+  .kpi .inner p { margin-bottom: .1rem; font-size: 1rem; }
+  .kpi .inner small { display: block; opacity: .9; }
+  /* Fonds plus foncés que ceux d'AdminLTE : texte blanc lisible (≥ 4,5:1). */
+  .kpi.bg-kpi-blue   { background: #0b4fa8 !important; color: #fff; }
+  .kpi.bg-kpi-teal   { background: #0c6577 !important; color: #fff; }
+  .kpi.bg-kpi-indigo { background: #4a3aa8 !important; color: #fff; }
+  .kpi.bg-kpi-slate  { background: #3d4852 !important; color: #fff; }
+  .kpi.bg-kpi-green  { background: #1e7e34 !important; color: #fff; }
+  .kpi.bg-kpi-red    { background: #b21f2d !important; color: #fff; }
+  .kpi .icon > i { color: rgba(255,255,255,.25); }
+  .kpi .small-box-footer { color: #fff !important; background: rgba(0,0,0,.15); }
+  .conf-bar { height: .5rem; margin-top: .3rem; }
+  /* Tuiles de même hauteur sur une ligne, pied toujours en bas. */
+  .kpi-row > [class*="col-"] { display: flex; }
+  .kpi { display: flex; flex-direction: column; width: 100%; }
+  .kpi .inner { flex: 1 1 auto; padding-right: 5.5rem; }
+  .kpi .icon > i { font-size: 64px; top: 18px; }
+</style>
+{% endblock %}
 {% block content %}
-<div class="row">
-  <div class="col-12">
-    <div class="card">
-      <div class="card-header">
-        <h3 class="card-title">Années chargées en base</h3>
+
+{% if not kpi.nb_prelevements %}
+  <div class="callout callout-warning">
+    <h5>Aucune donnée en base</h5>
+    <p class="mb-0">Commencez par l'écran <a href="{% url 'backoffice:datagouv' %}">Mises à jour data.gouv</a>
+      pour télécharger et importer une année.</p>
+  </div>
+{% else %}
+
+<p class="text-muted mb-3">
+  Données du {{ kpi.date_min|date:"d/m/Y" }} au {{ kpi.date_max|date:"d/m/Y" }}
+  — années chargées :
+  {% for y in years_db %}<span class="badge badge-secondary">{{ y }}</span> {% endfor %}
+</p>
+
+{# --- Indicateurs principaux --- #}
+<div class="row kpi-row">
+  <div class="col-lg-3 col-sm-6">
+    <div class="small-box kpi bg-kpi-blue">
+      <div class="inner">
+        <h3>{{ kpi.nb_prelevements|milliers }}</h3>
+        <p>Prélèvements</p>
+        <small>{{ kpi.nb_resultats|milliers }} résultats d'analyses</small>
       </div>
-      <div class="card-body">
-        {% if years_db %}
-          <p>
-            {% for y in years_db %}
-              <span class="badge badge-success">{{ y }}</span>
-            {% endfor %}
-          </p>
-        {% else %}
-          <p class="text-muted">Aucune donnée chargée pour l'instant. Rendez-vous dans le menu <strong>Import des données</strong>.</p>
-        {% endif %}
+      <div class="icon"><i class="fas fa-vial"></i></div>
+      <a href="{% url 'backoffice:table' 'plv' %}" class="small-box-footer">Consulter <i class="fas fa-arrow-circle-right"></i></a>
+    </div>
+  </div>
+  <div class="col-lg-3 col-sm-6">
+    <div class="small-box kpi bg-kpi-teal">
+      <div class="inner">
+        <h3>{{ kpi.nb_communes|milliers }}</h3>
+        <p>Communes contrôlées</p>
+        <small>{{ kpi.udi_communes|milliers }} communes desservies (UDI_COM)</small>
       </div>
+      <div class="icon"><i class="fas fa-map-marker-alt"></i></div>
+      <a href="{% url 'backoffice:table' 'udi_com' %}" class="small-box-footer">Consulter <i class="fas fa-arrow-circle-right"></i></a>
+    </div>
+  </div>
+  <div class="col-lg-3 col-sm-6">
+    <div class="small-box kpi bg-kpi-indigo">
+      <div class="inner">
+        <h3>{{ kpi.nb_reseaux|milliers }}</h3>
+        <p>Réseaux de distribution</p>
+        <small>{{ kpi.udi_reseaux|milliers }} réseaux référencés (UDI_COM)</small>
+      </div>
+      <div class="icon"><i class="fas fa-project-diagram"></i></div>
+      <a href="{% url 'backoffice:table' 'udi_com' %}" class="small-box-footer">Consulter <i class="fas fa-arrow-circle-right"></i></a>
+    </div>
+  </div>
+  <div class="col-lg-3 col-sm-6">
+    <div class="small-box kpi bg-kpi-green">
+      <div class="inner">
+        <h3>{{ kpi.taux_conformite|pourcent }}</h3>
+        <p>Conformes aux limites de qualité</p>
+        <small>{{ kpi.nb_conformes|milliers }} prélèvements</small>
+      </div>
+      <div class="icon"><i class="fas fa-check-circle"></i></div>
+      <span class="small-box-footer">Seuils sanitaires</span>
+    </div>
+  </div>
+</div>
+
+<div class="row kpi-row">
+  <div class="col-lg-3 col-sm-6">
+    <div class="small-box kpi bg-kpi-red">
+      <div class="inner">
+        <h3>{{ kpi.nb_non_conformes|milliers }}</h3>
+        <p>Non conformes aux limites</p>
+        <small>{{ kpi.taux_non_conformite|pourcent }} des prélèvements</small>
+      </div>
+      <div class="icon"><i class="fas fa-exclamation-triangle"></i></div>
+      <a href="{% url 'backoffice:table' 'plv' %}?plvconformitebacterio=N" class="small-box-footer">Consulter <i class="fas fa-arrow-circle-right"></i></a>
+    </div>
+  </div>
+  <div class="col-lg-3 col-sm-6">
+    <div class="small-box kpi bg-kpi-slate">
+      <div class="inner">
+        <h3>{{ kpi.nb_ref_non_conformes|milliers }}</h3>
+        <p>Références de qualité dépassées</p>
+        <small>{{ kpi.nb_derogations|milliers }} sous dérogation</small>
+      </div>
+      <div class="icon"><i class="fas fa-info-circle"></i></div>
+      <span class="small-box-footer">Sans risque sanitaire direct</span>
+    </div>
+  </div>
+  <div class="col-lg-3 col-sm-6">
+    <div class="small-box kpi bg-kpi-slate">
+      <div class="inner">
+        <h3>{{ kpi.nb_departements|milliers }}</h3>
+        <p>Départements</p>
+        <small>{{ kpi.nb_distributeurs|milliers }} distributeurs</small>
+      </div>
+      <div class="icon"><i class="fas fa-flag"></i></div>
+      <span class="small-box-footer">Couverture nationale</span>
+    </div>
+  </div>
+  <div class="col-lg-3 col-sm-6">
+    <div class="small-box kpi bg-kpi-slate">
+      <div class="inner">
+        <h3>{{ kpi.nb_parametres|milliers }}</h3>
+        <p>Paramètres analysés</p>
+        <small>bactériologie, chimie, pesticides…</small>
+      </div>
+      <div class="icon"><i class="fas fa-flask"></i></div>
+      <a href="{% url 'backoffice:table' 'result' %}" class="small-box-footer">Consulter <i class="fas fa-arrow-circle-right"></i></a>
     </div>
   </div>
 </div>
 
 <div class="row">
-  {% for key, meta in tables.items %}
-  <div class="col-md-4">
-    <div class="small-box bg-info">
-      <div class="inner">
-        <h4>{{ meta.label }}</h4>
+  {# --- Détail par année --- #}
+  <div class="col-12">
+    <div class="card">
+      <div class="card-header"><h3 class="card-title">Par année</h3></div>
+      <div class="card-body p-0">
+        <div class="table-responsive">
+          <table class="table table-sm table-striped mb-0">
+            <thead>
+              <tr>
+                <th>Année</th>
+                <th class="text-right">Prélèvements</th>
+                <th class="text-right">Résultats</th>
+                <th class="text-right">Communes</th>
+                <th class="text-right">Réseaux</th>
+                <th style="min-width:11rem">Conformité (limites)</th>
+                <th class="text-right">Non conformes</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for y in kpi.par_annee %}
+              <tr>
+                <td><strong>{{ y.annee }}</strong></td>
+                <td class="text-right">{{ y.prelevements|milliers }}</td>
+                <td class="text-right">{{ y.resultats|milliers }}</td>
+                <td class="text-right">{{ y.communes|milliers }}</td>
+                <td class="text-right">{{ y.reseaux|milliers }}</td>
+                <td>
+                  {{ y.taux_conformite|pourcent }}
+                  <div class="progress conf-bar" role="img" aria-label="{{ y.taux_conformite|pourcent }} conformes">
+                    <div class="progress-bar bg-success" style="width: {{ y.taux_conformite|stringformat:'.1f' }}%"></div>
+                  </div>
+                </td>
+                <td class="text-right">{{ y.non_conformes|milliers }} <small class="text-muted">({{ y.taux_non_conformite|pourcent }})</small></td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
       </div>
-      <div class="icon"><i class="fas fa-table"></i></div>
-      <a href="{% url 'backoffice:table' key %}" class="small-box-footer">Consulter <i class="fas fa-arrow-circle-right"></i></a>
     </div>
   </div>
-  {% endfor %}
+
+  {# --- Départements les plus concernés --- #}
+  <div class="col-xl-6 col-lg-8">
+    <div class="card">
+      <div class="card-header"><h3 class="card-title">Départements au taux de non-conformité le plus élevé</h3></div>
+      <div class="card-body p-0">
+        <table class="table table-sm mb-0">
+          <thead>
+            <tr><th>Département</th><th class="text-right">Non conformes</th><th class="text-right">Taux</th></tr>
+          </thead>
+          <tbody>
+            {% for d in kpi.departements_nc %}
+            <tr>
+              <td><a href="{% url 'backoffice:table' 'plv' %}?cddept={{ d.cddept|urlencode }}">{{ d.cddept }}</a></td>
+              <td class="text-right">{{ d.non_conformes|milliers }} / {{ d.prelevements|milliers }}</td>
+              <td class="text-right"><strong>{{ d.taux|pourcent }}</strong></td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      <div class="card-footer small text-muted">Toutes années confondues, départements d'au moins 100 prélèvements.</div>
+    </div>
+  </div>
 </div>
+{% endif %}
 {% endblock %}

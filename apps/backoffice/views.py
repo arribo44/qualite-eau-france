@@ -22,7 +22,9 @@ def login_required(view):
 @login_required
 def dashboard(request):
     years_db = purge_mod.list_years_in_db()
-    return render(request, "backoffice/dashboard.html", {"years_db": years_db, "tables": schema.TABLES})
+    return render(request, "backoffice/dashboard.html", {
+        "years_db": years_db, "tables": schema.TABLES, "kpi": query.dashboard_kpis(),
+    })
 
 
 @login_required

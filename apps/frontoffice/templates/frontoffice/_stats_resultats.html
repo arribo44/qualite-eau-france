@@ -1,0 +1,49 @@
+{% load backoffice_extras %}
+{% comment %}Indicateurs d'un ensemble de prélèvements (commune ou recherche par réseau).{% endcomment %}
+<div class="row mb-2">
+  <div class="col-md-3 col-6 mb-3">
+    <div class="card text-center h-100">
+      <div class="card-body">
+        <h3 class="mb-0">{{ stats.nb_annees }}</h3>
+        <div class="text-muted">Année(s)</div>
+      </div>
+    </div>
+  </div>
+  <div class="col-md-3 col-6 mb-3">
+    <div class="card text-center h-100">
+      <div class="card-body">
+        <h3 class="mb-0">{{ stats.nb_prelevements|milliers }}</h3>
+        <div class="text-muted">Prélèvements</div>
+      </div>
+    </div>
+  </div>
+  <div class="col-md-3 col-6 mb-3">
+    <div class="card text-center h-100 border-success">
+      <div class="card-body">
+        <h3 class="mb-0 text-success">{{ stats.nb_ok|milliers }}</h3>
+        <div class="text-muted">Conformes aux limites de qualité</div>
+      </div>
+    </div>
+  </div>
+  <div class="col-md-3 col-6 mb-3">
+    <div class="card text-center h-100 border-danger">
+      <div class="card-body">
+        <h3 class="mb-0 text-danger">{{ stats.nb_non_conformes|milliers }}</h3>
+        <div class="text-muted">Non conformes aux limites</div>
+      </div>
+    </div>
+  </div>
+</div>
+{% if stats.nb_reseaux is not None %}
+<ul class="list-inline results-perimeter mb-2">
+  <li class="list-inline-item"><i class="fas fa-project-diagram" aria-hidden="true"></i> <strong>{{ stats.nb_reseaux|milliers }}</strong> réseau{{ stats.nb_reseaux|pluralize:"x" }}</li>
+  <li class="list-inline-item"><i class="fas fa-map-marker-alt" aria-hidden="true"></i> <strong>{{ stats.nb_communes|milliers }}</strong> commune{{ stats.nb_communes|pluralize }}</li>
+  <li class="list-inline-item"><i class="fas fa-flag" aria-hidden="true"></i> <strong>{{ stats.nb_departements|milliers }}</strong> département{{ stats.nb_departements|pluralize }}</li>
+  <li class="list-inline-item"><i class="fas fa-building" aria-hidden="true"></i> <strong>{{ stats.nb_distributeurs|milliers }}</strong> distributeur{{ stats.nb_distributeurs|pluralize }}</li>
+</ul>
+{% endif %}
+<p class="text-muted small mb-4">
+  Conformité bactériologique et physico-chimique aux <em>limites</em> de qualité (seuils sanitaires).
+  {% if stats.nb_derogations %}{{ stats.nb_derogations|milliers }} prélèvement{{ stats.nb_derogations|pluralize }} sous dérogation.{% endif %}
+  {% if stats.nb_ref_non_conformes %}{{ stats.nb_ref_non_conformes|milliers }} prélèvement{{ stats.nb_ref_non_conformes|pluralize }} non conforme{{ stats.nb_ref_non_conformes|pluralize }} aux <em>références</em> de qualité (indicateurs de fonctionnement, sans risque sanitaire direct).{% endif %}
+</p>

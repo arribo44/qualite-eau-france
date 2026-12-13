@@ -1,0 +1,8 @@
+{% comment %}Lien de retour vers la page précédente (liste filtrée, prélèvement…). Contexte : retour.{% endcomment %}
+{% if retour %}
+<nav class="mb-3" aria-label="Navigation">
+  <a href="{{ retour.url }}" class="btn btn-outline-primary btn-sm back-link">
+    <i class="fas fa-arrow-left" aria-hidden="true"></i> {{ retour.label }}
+  </a>
+</nav>
+{% endif %}

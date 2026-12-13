@@ -1,0 +1,87 @@
+{% load backoffice_extras %}
+{% comment %}
+Barre de filtres d'une liste de prélèvements. Contexte : q, facets (annees,
+reseaux, et departements facultatif), filtres, ordre, conformite_choix,
+nb_filtres, filtres_actifs, liste_tronquee, resultats, reseaux_tronques.
+{% endcomment %}
+<form method="get" class="results-filters card card-body mb-3" id="filtres-resultats" aria-label="Filtrer les prélèvements">
+  <input type="hidden" name="q" value="{{ q }}">
+  <div class="form-row align-items-end">
+    <div class="col-lg-2 col-sm-6 mb-2">
+      <label for="f-annee" class="small font-weight-bold mb-1">Année</label>
+      <select name="annee" id="f-annee" class="custom-select custom-select-sm">
+        <option value="">Toutes</option>
+        {% for a in facets.annees %}
+          <option value="{{ a.annee }}" {% if filtres.annee == a.annee %}selected{% endif %}>{{ a.annee }} ({{ a.n|milliers }})</option>
+        {% endfor %}
+      </select>
+    </div>
+    {% if facets.departements|length > 1 %}
+    <div class="col-lg-2 col-sm-6 mb-2">
+      <label for="f-dept" class="small font-weight-bold mb-1">Département</label>
+      <select name="cddept" id="f-dept" class="custom-select custom-select-sm">
+        <option value="">Tous</option>
+        {% for d in facets.departements %}
+          <option value="{{ d.cddept }}" {% if filtres.cddept == d.cddept %}selected{% endif %}>{{ d.cddept }} ({{ d.n|milliers }})</option>
+        {% endfor %}
+      </select>
+    </div>
+    {% endif %}
+    <div class="{% if facets.departements|length > 1 %}col-lg-3{% else %}col-lg-4{% endif %} col-sm-6 mb-2">
+      <label for="f-reseau" class="small font-weight-bold mb-1">Réseau de distribution</label>
+      <select name="reseau" id="f-reseau" class="custom-select custom-select-sm" aria-describedby="f-reseau-aide">
+        <option value="">Tous les réseaux ({{ facets.reseaux|length|milliers }})</option>
+        {% for r in reseaux_options %}
+          <option value="{{ r.cdreseau }}" {% if filtres.reseau == r.cdreseau %}selected{% endif %}>{{ r.cdreseau }} — {{ r.ugelib|truncatechars:34 }} ({{ r.n|milliers }})</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="col-lg-3 col-sm-6 mb-2">
+      <label for="f-conformite" class="small font-weight-bold mb-1">Conformité</label>
+      <select name="conformite" id="f-conformite" class="custom-select custom-select-sm">
+        <option value="">Tous les prélèvements</option>
+        {% for key, label in conformite_choix %}
+          <option value="{{ key }}" {% if filtres.conformite == key %}selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="col-lg-2 col-sm-6 mb-2">
+      <label for="f-ordre" class="small font-weight-bold mb-1">Ordre</label>
+      <select name="ordre" id="f-ordre" class="custom-select custom-select-sm">
+        <option value="desc" {% if ordre != "asc" %}selected{% endif %}>Plus récents d'abord</option>
+        <option value="asc" {% if ordre == "asc" %}selected{% endif %}>Plus anciens d'abord</option>
+      </select>
+    </div>
+  </div>
+  {% if reseaux_tronques %}
+    <p id="f-reseau-aide" class="small text-muted mb-2">
+      <i class="fas fa-info-circle" aria-hidden="true"></i>
+      Seuls les {{ reseaux_options|length }} réseaux les plus suivis figurent dans la liste des réseaux :
+      choisissez d'abord un département pour accéder à tous ses réseaux.
+    </p>
+  {% endif %}
+  <noscript><button type="submit" class="btn btn-sm btn-primary mb-2">Filtrer</button></noscript>
+  <div class="d-flex flex-wrap justify-content-between align-items-center small">
+    <span class="results-count" aria-live="polite">
+      <strong>{{ nb_filtres|milliers }}</strong> prélèvement{{ nb_filtres|pluralize }}
+      {% if filtres_actifs %}correspond{{ nb_filtres|pluralize:"ent" }} aux filtres{% endif %}
+      {% if liste_tronquee %} — affichage des {{ resultats|length }} {% if ordre == "asc" %}plus anciens{% else %}plus récents{% endif %}{% endif %}
+    </span>
+    {% if filtres_actifs or ordre == "asc" %}
+      <a href="?q={{ q|urlencode }}" class="results-reset"><i class="fas fa-times" aria-hidden="true"></i> Réinitialiser les filtres</a>
+    {% endif %}
+  </div>
+</form>
+<script>
+// Filtrage immédiat au changement d'une liste (le bouton reste disponible sans JavaScript).
+(function () {
+  var form = document.getElementById('filtres-resultats');
+  form.querySelectorAll('select').forEach(function (sel) {
+    sel.addEventListener('change', function () {
+      // Changer de département remet le réseau à « tous » (liste en cascade).
+      if (sel.name === 'cddept' && form.elements.reseau) form.elements.reseau.value = '';
+      form.submit();
+    });
+  });
+})();
+</script>

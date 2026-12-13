@@ -1,7 +1,9 @@
 {% extends "frontoffice/base.html" %}
+{% load backoffice_extras %}
 {% block title %}{{ label }} — {{ commune_label }}{% endblock %}
 {% block extra_head %}
 <style>
+  /* Le site est toujours en thème clair : le graphique aussi. */
   .viz-root {
     color-scheme: light;
     --chart-surface:  #fcfcfb;
@@ -13,24 +15,10 @@
     --series-1:       #2a78d6;
     --series-2:       #008300;
     --series-3:       #e87ba4;
+    /* Couleurs d'état (fixes) : toujours accompagnées d'un libellé. */
+    --status-critical: #dc3c3d;
+    --status-warning:  #fbb315;
     --border:         rgba(11,11,11,0.10);
-  }
-  @media (prefers-color-scheme: dark) {
-    .viz-root {
-      color-scheme: dark;
-      --chart-surface:  #1a1a19;
-      --text-primary:   #ffffff;
-      --text-secondary: #c3c2b7;
-      --text-muted:     #898781;
-      --gridline:       #2c2c2a;
-      --baseline:       #383835;
-      --series-1:       #3987e5;
-      --series-2:       #008300;
-      --series-3:       #d55181;
-      --border:         rgba(255,255,255,0.10);
-    }
-  }
-  .viz-root {
     background: var(--chart-surface);
     border: 1px solid var(--border);
     border-radius: .25rem;
@@ -43,6 +31,12 @@
   .viz-baseline { stroke: var(--baseline); stroke-width: 1; }
   .viz-line { fill: none; stroke: var(--series-1); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
   .viz-dot { fill: var(--series-1); stroke: var(--chart-surface); stroke-width: 2; }
+  .viz-dot-limite { fill: var(--status-critical); stroke: var(--chart-surface); stroke-width: 2; }
+  .viz-dot-reference { fill: var(--status-warning); stroke: var(--text-secondary); stroke-width: 1.5; }
+  .viz-seuil { stroke-width: 2; stroke-dasharray: 7 5; fill: none; }
+  .viz-seuil-limite { stroke: var(--status-critical); }
+  .viz-seuil-reference { stroke: var(--status-warning); }
+  .viz-seuil-label { fill: var(--text-secondary); font-size: 11px; paint-order: stroke; stroke: var(--chart-surface); stroke-width: 4px; stroke-linejoin: round; }
   .viz-crosshair { stroke: var(--text-muted); stroke-width: 1; opacity: 0; pointer-events: none; }
   .viz-overlay { fill: transparent; cursor: crosshair; }
   .viz-tooltip {
@@ -53,9 +47,11 @@
   }
   .viz-tooltip strong { font-size: 13px; }
 
-  .viz-legend { display: flex; gap: 1.25rem; margin-bottom: .5rem; font-size: 13px; color: var(--text-secondary); }
+  .viz-legend { display: flex; flex-wrap: wrap; gap: .4rem 1.25rem; margin-bottom: .5rem; font-size: 13px; color: #52514e; }
   .viz-legend-item { display: flex; align-items: center; gap: .4rem; }
   .viz-legend-swatch { width: 14px; height: 14px; border-radius: 2px; display: inline-block; }
+  .viz-legend-dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+  .viz-legend-dash { width: 22px; height: 0; border-top: 2px dashed; display: inline-block; }
   .viz-box { stroke-width: 1.5; }
   .viz-whisker { stroke-width: 1.5; }
   .viz-median { stroke-width: 2; }
@@ -63,36 +59,119 @@
 </style>
 {% endblock %}
 {% block content %}
-<h1 class="h3 mb-1">{{ label }}</h1>
-<p class="text-muted">{{ commune_label }} — évolution chronologique{% if unite %} ({{ unite }}){% endif %}</p>
+{% include "frontoffice/_retour.html" %}
+<div class="d-flex flex-wrap justify-content-between align-items-start">
+  <div class="mr-3">
+    <h1 class="h3 mb-1">{{ label }}</h1>
+    <p class="text-muted mb-2">{{ commune_label }} — évolution chronologique{% if unite %} ({{ unite }}){% endif %}</p>
+  </div>
+  {% if serie %}
+  <a href="{{ url_csv }}" class="btn btn-outline-primary btn-sm my-1" download>
+    <i class="fas fa-file-csv" aria-hidden="true"></i> Exporter les mesures (CSV)
+  </a>
+  {% endif %}
+</div>
 
 {% if serie %}
+<p class="mb-3">
+  {% if seuils.limite %}Limite de qualité : <strong>{{ seuils.limite.texte }}</strong>{% else %}Pas de limite de qualité{% endif %}
+  · {% if seuils.reference %}Référence de qualité : <strong>{{ seuils.reference.texte }}</strong>{% else %}pas de référence de qualité{% endif %}
+  <br>
+  <span class="text-muted">{{ serie|length|milliers }} mesure{{ serie|length|pluralize }}</span>
+  {% if nb_ko.limite %}· <span class="text-ko-limite font-weight-bold"><i class="fas fa-times-circle" aria-hidden="true"></i> {{ nb_ko.limite|milliers }} dépassement{{ nb_ko.limite|pluralize }} de la limite</span>{% endif %}
+  {% if nb_ko.reference %}· <span class="text-ko-reference font-weight-bold"><i class="fas fa-exclamation-triangle" aria-hidden="true"></i> {{ nb_ko.reference|milliers }} dépassement{{ nb_ko.reference|pluralize }} de la référence</span>{% endif %}
+  {% if not nb_ko.limite and not nb_ko.reference and seuils %}· <span class="text-success"><i class="fas fa-check-circle" aria-hidden="true"></i> aucun dépassement</span>{% endif %}
+</p>
+{% if seuils.limite.a_change or seuils.reference.a_change %}
+<p class="small text-muted">Le seuil a évolué pendant la période : la ligne tracée est celui en vigueur à la dernière mesure ; chaque mesure est jugée sur le seuil de sa date.</p>
+{% endif %}
+
+<div class="viz-legend" aria-hidden="true">
+  <span class="viz-legend-item"><span class="viz-legend-dot" style="background:#2a78d6"></span>Mesure</span>
+  {% if seuils.limite %}<span class="viz-legend-item"><span class="viz-legend-dash" style="border-color:#dc3c3d"></span>Limite de qualité</span>{% endif %}
+  {% if seuils.reference %}<span class="viz-legend-item"><span class="viz-legend-dash" style="border-color:#fbb315"></span>Référence de qualité</span>{% endif %}
+  {% if nb_ko.limite %}<span class="viz-legend-item"><span class="viz-legend-dot" style="background:#dc3c3d"></span>Mesure dépassant la limite</span>{% endif %}
+  {% if nb_ko.reference %}<span class="viz-legend-item"><span class="viz-legend-dot" style="background:#fbb315;border:1.5px solid #52514e"></span>Mesure dépassant la référence</span>{% endif %}
+</div>
 <div class="viz-root" style="position:relative">
-  <svg id="viz-svg" viewBox="0 0 800 320" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Évolution de {{ label }} à {{ commune_label }}"></svg>
+  <svg id="viz-svg" viewBox="0 0 800 320" preserveAspectRatio="xMidYMid meet" role="img"
+       aria-label="Évolution de {{ label }} à {{ commune_label }}{% if seuils.limite %}, limite de qualité {{ seuils.limite.texte }}{% endif %}{% if seuils.reference %}, référence de qualité {{ seuils.reference.texte }}{% endif %}"></svg>
   <div class="viz-tooltip" id="viz-tooltip"></div>
 </div>
 
 {{ chart_data|json_script:"viz-data" }}
+{{ seuils|json_script:"viz-seuils" }}
 <script>
+// Seuils et format communs aux deux graphiques de la page.
+var VIZ_SEUILS = JSON.parse(document.getElementById('viz-seuils').textContent);
+var VIZ_UNITE = '{{ unite|escapejs }}';
+function vizNombre(v) {
+  if (v === null || v === undefined) return '';
+  var a = Math.abs(v), d = a === 0 || a >= 100 ? 1 : (a >= 1 ? 2 : Math.max(3, 2 - Math.floor(Math.log10(a))));
+  return v.toLocaleString('fr-FR', { maximumFractionDigits: d });
+}
+// Échelle à graduations rondes (pas de 1, 2, 2,5 ou 5 × 10^k), ~4 intervalles.
+function vizEchelle(min, max, positif) {
+  if (min === max) { min -= 1; max += 1; }
+  var brut = (max - min) / 4, p = Math.pow(10, Math.floor(Math.log10(brut)));
+  var pas = [1, 2, 2.5, 5, 10].map(function (m) { return m * p; }).filter(function (v) { return v >= brut; })[0];
+  var bas = Math.floor(min / pas) * pas, haut = Math.ceil(max / pas) * pas;
+  if (bas === min && !(positif && bas === 0)) bas -= pas;
+  if (haut === max) haut += pas;
+  if (positif && bas < 0) bas = 0;
+  var ticks = [];
+  for (var v = bas; v <= haut + pas / 2; v += pas) ticks.push(Math.round(v / pas) * pas);
+  return { min: bas, max: haut, ticks: ticks };
+}
+// Valeurs des seuils (min/max de la limite et de la référence) à intégrer à l'échelle.
+function vizValeursSeuils() {
+  var vals = [];
+  ['limite', 'reference'].forEach(function (k) {
+    var s = VIZ_SEUILS[k];
+    if (!s) return;
+    if (s.min !== null) vals.push(s.min);
+    if (s.max !== null) vals.push(s.max);
+  });
+  return vals;
+}
+// Lignes de seuil horizontales, libellées à droite (texte en encre de texte).
+function vizTracerSeuils(svg, el, y, x1, x2, yMin, yMax) {
+  ['limite', 'reference'].forEach(function (k) {
+    var s = VIZ_SEUILS[k];
+    if (!s) return;
+    [['min', 'min'], ['max', 'max']].forEach(function (b) {
+      var v = s[b[0]];
+      if (v === null || v < yMin || v > yMax) return;
+      var gy = y(v);
+      svg.appendChild(el('line', { x1: x1, x2: x2, y1: gy, y2: gy, class: 'viz-seuil viz-seuil-' + k }));
+      var t = el('text', { x: x2 - 4, y: gy - 5, 'text-anchor': 'end', class: 'viz-seuil-label' });
+      var nom = k === 'limite' ? 'Limite' : 'Référence';
+      if (s.min !== null && s.max !== null) nom += b[0] === 'min' ? ' basse' : ' haute';
+      t.textContent = nom + ' : ' + vizNombre(v) + (VIZ_UNITE ? ' ' + VIZ_UNITE : '');
+      svg.appendChild(t);
+    });
+  });
+}
+
 (function () {
   var data = JSON.parse(document.getElementById('viz-data').textContent).map(function (d) {
-    return { date: new Date(d.date), value: d.value };
+    return { date: new Date(d.date), value: d.value, ko: d.ko };
   });
   if (!data.length) return;
 
   var svg = document.getElementById('viz-svg');
   var tooltip = document.getElementById('viz-tooltip');
   var ns = 'http://www.w3.org/2000/svg';
-  var W = 800, H = 320, padL = 46, padR = 16, padT = 16, padB = 32;
+  var W = 800, H = 320, padL = 52, padR = 16, padT = 16, padB = 32;
   var plotW = W - padL - padR, plotH = H - padT - padB;
 
   var xMin = data[0].date.getTime(), xMax = data[data.length - 1].date.getTime();
-  if (xMin === xMax) { xMin -= 1; xMax += 1; }
-  var values = data.map(function (d) { return d.value; });
-  var yMin = Math.min.apply(null, values), yMax = Math.max.apply(null, values);
-  if (yMin === yMax) { yMin -= 1; yMax += 1; }
-  var ySpan = yMax - yMin, yPad = ySpan * 0.15;
-  yMin -= yPad; yMax += yPad;
+  if (xMin === xMax) { xMin -= 86400000; xMax += 86400000; }
+  // L'échelle inclut les seuils : on voit où se situent les mesures par rapport à eux.
+  var values = data.map(function (d) { return d.value; }).concat(vizValeursSeuils());
+  var mini = Math.min.apply(null, values);
+  var echelle = vizEchelle(mini, Math.max.apply(null, values), mini >= 0);
+  var yMin = echelle.min, yMax = echelle.max;
 
   function x(d) { return padL + (d.date.getTime() - xMin) / (xMax - xMin) * plotW; }
   function y(v) { return padT + plotH - (v - yMin) / (yMax - yMin) * plotH; }
@@ -103,38 +182,44 @@
     return e;
   }
 
-  // Gridlines + Y ticks (4 steps)
-  var ticks = 4;
-  for (var i = 0; i <= ticks; i++) {
-    var v = yMin + (yMax - yMin) * i / ticks;
+  echelle.ticks.forEach(function (v) {
     var gy = y(v);
     svg.appendChild(el('line', { x1: padL, x2: W - padR, y1: gy, y2: gy, class: 'viz-gridline' }));
     var label = el('text', { x: padL - 8, y: gy + 4, 'text-anchor': 'end', class: 'viz-axis-label' });
-    label.textContent = Math.round(v * 100) / 100;
+    label.textContent = vizNombre(v);
     svg.appendChild(label);
-  }
+  });
   svg.appendChild(el('line', { x1: padL, x2: W - padR, y1: padT + plotH, y2: padT + plotH, class: 'viz-baseline' }));
 
-  // X ticks: first, last, and up to 3 in between
   var xTickCount = Math.min(5, data.length);
   for (var t = 0; t < xTickCount; t++) {
     var idx = Math.round(t * (data.length - 1) / Math.max(xTickCount - 1, 1));
     var d = data[idx];
-    var lbl = el('text', { x: x(d), y: H - 8, 'text-anchor': 'middle', class: 'viz-axis-label' });
+    var ancre = xTickCount > 1 && t === 0 ? 'start' : (xTickCount > 1 && t === xTickCount - 1 ? 'end' : 'middle');
+    var lbl = el('text', { x: x(d), y: H - 8, 'text-anchor': ancre, class: 'viz-axis-label' });
     lbl.textContent = d.date.toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit', year: '2-digit' });
     svg.appendChild(lbl);
   }
 
-  // Line
-  var pathD = data.map(function (d, i) { return (i === 0 ? 'M' : 'L') + x(d) + ' ' + y(d.value); }).join(' ');
-  svg.appendChild(el('path', { d: pathD, class: 'viz-line' }));
+  vizTracerSeuils(svg, el, y, padL, W - padR, yMin, yMax);
 
-  // Markers
-  data.forEach(function (d) {
-    svg.appendChild(el('circle', { cx: x(d), cy: y(d.value), r: 5, class: 'viz-dot' }));
+  // Au-delà de 300 mesures (plusieurs réseaux, mesures terrain + labo le
+  // même jour), relier les points produit un fouillis : points seuls.
+  if (data.length <= 300) {
+    var pathD = data.map(function (d, i) { return (i === 0 ? 'M' : 'L') + x(d) + ' ' + y(d.value); }).join(' ');
+    svg.appendChild(el('path', { d: pathD, class: 'viz-line' }));
+  }
+
+  // Points : plus petits quand il y a beaucoup de mesures ; dépassements
+  // dessinés en dernier pour rester visibles.
+  var r = data.length > 300 ? 2.5 : (data.length > 80 ? 3.5 : 5);
+  data.filter(function (d) { return !d.ko; }).forEach(function (d) {
+    svg.appendChild(el('circle', { cx: x(d), cy: y(d.value), r: r, class: 'viz-dot' }));
+  });
+  data.filter(function (d) { return d.ko; }).forEach(function (d) {
+    svg.appendChild(el('circle', { cx: x(d), cy: y(d.value), r: Math.max(r + 1, 4.5), class: 'viz-dot-' + d.ko }));
   });
 
-  // Crosshair + hover overlay
   var crosshair = el('line', { y1: padT, y2: padT + plotH, class: 'viz-crosshair' });
   svg.appendChild(crosshair);
   var overlay = el('rect', { x: padL, y: padT, width: plotW, height: plotH, class: 'viz-overlay' });
@@ -153,26 +238,27 @@
     var rect = svg.getBoundingClientRect();
     var scale = W / rect.width;
     var mouseX = (evt.clientX - rect.left) * scale;
-    var i = nearest(mouseX);
-    var d = data[i];
+    var d = data[nearest(mouseX)];
     crosshair.setAttribute('x1', x(d));
     crosshair.setAttribute('x2', x(d));
     crosshair.style.opacity = 1;
 
-    var dateStr = d.date.toLocaleDateString('fr-FR', { day: '2-digit', month: 'long', year: 'numeric' });
     tooltip.innerHTML = '';
     var strong = document.createElement('strong');
-    strong.textContent = d.value + '{% if unite %} {{ unite|escapejs }}{% endif %}';
-    var span = document.createElement('div');
-    span.textContent = dateStr;
+    strong.textContent = vizNombre(d.value) + (VIZ_UNITE ? ' ' + VIZ_UNITE : '');
     tooltip.appendChild(strong);
-    tooltip.appendChild(span);
-
-    var svgRect = svg.getBoundingClientRect();
-    var pixelX = svgRect.left + x(d) / scale;
-    var pixelY = svgRect.top + y(d.value) / scale;
-    tooltip.style.left = (pixelX - svgRect.left) + 'px';
-    tooltip.style.top = (pixelY - svgRect.top) + 'px';
+    var date = document.createElement('div');
+    date.textContent = d.date.toLocaleDateString('fr-FR', { day: '2-digit', month: 'long', year: 'numeric' });
+    tooltip.appendChild(date);
+    if (d.ko) {
+      var ko = document.createElement('div');
+      ko.textContent = d.ko === 'limite' ? '✖ Limite de qualité dépassée' : '⚠ Référence de qualité dépassée';
+      tooltip.appendChild(ko);
+    }
+    // Position relative au cadre du graphique (le SVG est décalé par sa marge intérieure).
+    var cadre = svg.parentNode.getBoundingClientRect();
+    tooltip.style.left = (rect.left - cadre.left + x(d) / scale) + 'px';
+    tooltip.style.top = (rect.top - cadre.top + y(d.value) / scale) + 'px';
     tooltip.style.opacity = 1;
   });
   overlay.addEventListener('pointerleave', function () {
@@ -183,13 +269,24 @@
 </script>
 
 <details class="mt-3">
-  <summary class="text-muted">Voir les données en tableau</summary>
-  <div class="table-responsive mt-2">
+  <summary class="text-muted">Voir les mesures en tableau</summary>
+  <div class="mt-2 mb-2">
+    <a href="{{ url_csv }}" class="btn btn-outline-primary btn-sm" download><i class="fas fa-file-csv" aria-hidden="true"></i> Exporter ce tableau (CSV)</a>
+  </div>
+  <div class="table-responsive">
     <table class="table table-sm table-striped">
-      <thead><tr><th>Date</th><th>Valeur</th><th>Unité</th></tr></thead>
+      <thead><tr><th>Date</th><th>Valeur</th><th>Unité</th><th>Limite</th><th>Référence</th><th>Dépassement</th><th></th></tr></thead>
       <tbody>
         {% for r in serie %}
-        <tr><td>{{ r.dateprel }}</td><td>{{ r.valtraduite }}</td><td>{{ r.cdunitereferencesiseeaux }}</td></tr>
+        <tr{% if r.ko %} class="ko-{{ r.ko }}"{% endif %}>
+          <td class="text-nowrap">{{ r.dateprel|date:"d/m/Y" }}</td>
+          <td>{% if r.ko %}<strong>{{ r.valtraduite|nombre }}</strong>{% else %}{{ r.valtraduite|nombre }}{% endif %}</td>
+          <td>{{ r.cdunitereferencesiseeaux }}</td>
+          <td class="text-nowrap">{{ r.limitequal|default:"—" }}</td>
+          <td class="text-nowrap">{{ r.refqual|default:"—" }}</td>
+          <td>{% if r.ko == "limite" %}<span class="badge badge-danger">Limite dépassée</span>{% elif r.ko == "reference" %}<span class="badge badge-warning">Référence dépassée</span>{% endif %}</td>
+          <td><a href="{% url 'frontoffice:prelevement_detail' r.referenceprel %}?reseau={{ r.cdreseau|urlencode }}&amp;retour={{ page_courante|urlencode }}">Prélèvement</a></td>
+        </tr>
         {% endfor %}
       </tbody>
     </table>
@@ -201,9 +298,11 @@
 <p class="text-muted">Commune, département{% if cddept %} {{ cddept }}{% endif %} et France entière, un an à la fois.</p>
 
 <div class="viz-legend">
-  <span class="viz-legend-item"><span class="viz-legend-swatch" style="background:var(--series-1)"></span>Commune</span>
-  <span class="viz-legend-item"><span class="viz-legend-swatch" style="background:var(--series-2)"></span>Département{% if cddept %} {{ cddept }}{% endif %}</span>
-  <span class="viz-legend-item"><span class="viz-legend-swatch" style="background:var(--series-3)"></span>France entière</span>
+  <span class="viz-legend-item"><span class="viz-legend-swatch" style="background:#2a78d6"></span>Commune</span>
+  <span class="viz-legend-item"><span class="viz-legend-swatch" style="background:#008300"></span>Département{% if cddept %} {{ cddept }}{% endif %}</span>
+  <span class="viz-legend-item"><span class="viz-legend-swatch" style="background:#e87ba4"></span>France entière</span>
+  {% if seuils.limite %}<span class="viz-legend-item"><span class="viz-legend-dash" style="border-color:#dc3c3d"></span>Limite de qualité</span>{% endif %}
+  {% if seuils.reference %}<span class="viz-legend-item"><span class="viz-legend-dash" style="border-color:#fbb315"></span>Référence de qualité</span>{% endif %}
 </div>
 
 <div class="viz-root" style="position:relative">
@@ -218,7 +317,7 @@
 
   var svg = document.getElementById('viz-box-svg');
   var ns = 'http://www.w3.org/2000/svg';
-  var W = 800, H = 340, padL = 46, padR = 16, padT = 16, padB = 34;
+  var W = 800, H = 340, padL = 52, padR = 16, padT = 16, padB = 34;
   var plotW = W - padL - padR, plotH = H - padT - padB;
   var scopes = ['commune', 'departement', 'national'];
   var colorVar = { commune: '--series-1', departement: '--series-2', national: '--series-3' };
@@ -241,22 +340,21 @@
       yMax = Math.max(yMax, b.whiskerHigh);
     });
   });
-  if (yMin === yMax) { yMin -= 1; yMax += 1; }
-  var pad = (yMax - yMin) * 0.12;
-  yMin -= pad; yMax += pad;
+  vizValeursSeuils().forEach(function (v) { yMin = Math.min(yMin, v); yMax = Math.max(yMax, v); });
+  var echelle = vizEchelle(yMin, yMax, yMin >= 0);
+  yMin = echelle.min; yMax = echelle.max;
 
   function y(v) { return padT + plotH - (v - yMin) / (yMax - yMin) * plotH; }
 
-  var ticks = 4;
-  for (var i = 0; i <= ticks; i++) {
-    var v = yMin + (yMax - yMin) * i / ticks;
+  echelle.ticks.forEach(function (v) {
     var gy = y(v);
     svg.appendChild(el('line', { x1: padL, x2: W - padR, y1: gy, y2: gy, class: 'viz-gridline' }));
     var lbl = el('text', { x: padL - 8, y: gy + 4, 'text-anchor': 'end', class: 'viz-axis-label' });
-    lbl.textContent = Math.round(v * 100) / 100;
+    lbl.textContent = vizNombre(v);
     svg.appendChild(lbl);
-  }
+  });
   svg.appendChild(el('line', { x1: padL, x2: W - padR, y1: padT + plotH, y2: padT + plotH, class: 'viz-baseline' }));
+  vizTracerSeuils(svg, el, y, padL, W - padR, yMin, yMax);
 
   var bandW = plotW / years.length;
   var boxW = Math.min(20, bandW / 5);
@@ -276,8 +374,8 @@
 
       var g = el('g', {});
       var title = el('title', {});
-      title.textContent = scopeLabel[sc] + ' ' + yr.annee + ' — min ' + b.vmin + ' / Q1 ' + b.q1 +
-        ' / médiane ' + b.median + ' / Q3 ' + b.q3 + ' / max ' + b.vmax + ' (n=' + b.n + ')' +
+      title.textContent = scopeLabel[sc] + ' ' + yr.annee + ' — min ' + vizNombre(b.vmin) + ' / Q1 ' + vizNombre(b.q1) +
+        ' / médiane ' + vizNombre(b.median) + ' / Q3 ' + vizNombre(b.q3) + ' / max ' + vizNombre(b.vmax) + ' (n=' + b.n + ')' +
         (b.outliersCount ? ', ' + b.outliersCount + ' valeur(s) hors norme' : '');
       g.appendChild(title);
 
@@ -305,7 +403,10 @@
 
 <details class="mt-3">
   <summary class="text-muted">Voir la distribution en tableau</summary>
-  <div class="table-responsive mt-2">
+  <div class="mt-2 mb-2">
+    <a href="{{ url_csv_distribution }}" class="btn btn-outline-primary btn-sm" download><i class="fas fa-file-csv" aria-hidden="true"></i> Exporter ce tableau (CSV)</a>
+  </div>
+  <div class="table-responsive">
     <table class="table table-sm table-striped">
       <thead>
         <tr><th>Année</th><th>Échelle</th><th>Min</th><th>Q1</th><th>Médiane</th><th>Q3</th><th>Max</th><th>N</th><th>Hors norme</th></tr>
@@ -314,8 +415,8 @@
         {% for row in boxplot_table_rows %}
         <tr>
           <td>{{ row.annee }}</td><td>{{ row.scope_label }}</td>
-          <td>{{ row.vmin }}</td><td>{{ row.q1 }}</td><td>{{ row.median }}</td><td>{{ row.q3 }}</td><td>{{ row.vmax }}</td>
-          <td>{{ row.n }}</td><td>{{ row.outliersCount }}</td>
+          <td>{{ row.vmin|nombre }}</td><td>{{ row.q1|nombre }}</td><td>{{ row.median|nombre }}</td><td>{{ row.q3|nombre }}</td><td>{{ row.vmax|nombre }}</td>
+          <td>{{ row.n|milliers }}</td><td>{{ row.outliersCount }}</td>
         </tr>
         {% endfor %}
       </tbody>

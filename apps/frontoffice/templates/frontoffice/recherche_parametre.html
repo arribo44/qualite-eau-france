@@ -1,0 +1,319 @@
+{% extends "frontoffice/base.html" %}
+{% load backoffice_extras %}
+{% block title %}Recherche par paramètre{% endblock %}
+{% block content %}
+<h1 class="h3 mb-3">Recherche par paramètre</h1>
+
+<form method="get" class="mb-4" autocomplete="off" role="search">
+  <label for="parametre-q" class="font-weight-bold">Paramètre analysé</label>
+  <div class="d-flex flex-wrap align-items-start">
+    <div class="autocomplete-wrapper search-field mr-2 mb-2">
+      <input type="text" name="q" value="{{ q }}" class="form-control" style="width:100%"
+             placeholder="Ex. : nitrates, plomb, PFAS ou 1340" id="parametre-q" maxlength="100"
+             aria-describedby="aide-parametre"
+             role="combobox" aria-expanded="false" aria-autocomplete="list" aria-controls="parametre-suggestions">
+      <ul class="autocomplete-list d-none" id="parametre-suggestions" role="listbox"></ul>
+    </div>
+    <button type="submit" class="btn btn-primary mb-2"><i class="fas fa-search"></i> Rechercher</button>
+  </div>
+  {% include "frontoffice/_aide_recherche.html" with cle="parametre" historique_id="historique-parametre-data" %}
+</form>
+
+<script>
+(function () {
+  var input = document.getElementById('parametre-q');
+  var list = document.getElementById('parametre-suggestions');
+  var timer = null, activeIndex = -1;
+
+  function hide() {
+    list.classList.add('d-none');
+    list.innerHTML = '';
+    input.setAttribute('aria-expanded', 'false');
+    input.removeAttribute('aria-activedescendant');
+    activeIndex = -1;
+  }
+  function render(results) {
+    list.innerHTML = '';
+    activeIndex = -1;
+    if (!results.length) { hide(); return; }
+    results.forEach(function (r, i) {
+      var li = document.createElement('li');
+      li.className = 'autocomplete-item';
+      li.setAttribute('role', 'option');
+      li.id = 'parametre-option-' + i;
+      var name = document.createElement('span');
+      name.textContent = r.libelle;
+      var code = document.createElement('span');
+      code.className = 'insee';
+      code.textContent = [r.sigle, r.unite].filter(Boolean).join(' · ');
+      li.appendChild(name);
+      li.appendChild(code);
+      li.addEventListener('mousedown', function (evt) {
+        evt.preventDefault();
+        // Le code du paramètre est sans ambiguïté, contrairement au libellé.
+        input.value = r.cdparametre;
+        hide();
+        input.form.submit();
+      });
+      list.appendChild(li);
+    });
+    list.classList.remove('d-none');
+    input.setAttribute('aria-expanded', 'true');
+  }
+  function setActive(i) {
+    var items = list.querySelectorAll('.autocomplete-item');
+    items.forEach(function (el) { el.classList.remove('active'); });
+    if (i >= 0 && i < items.length) {
+      items[i].classList.add('active');
+      input.setAttribute('aria-activedescendant', items[i].id);
+    }
+    activeIndex = i;
+  }
+  input.addEventListener('input', function () {
+    var q = input.value.trim();
+    clearTimeout(timer);
+    if (q.length < 2) { hide(); return; }
+    timer = setTimeout(function () {
+      fetch('{% url "frontoffice:parametre_autocomplete" %}?q=' + encodeURIComponent(q))
+        .then(function (r) { return r.json(); })
+        .then(function (data) { render(data.results); });
+    }, 250);
+  });
+  input.addEventListener('keydown', function (evt) {
+    var items = list.querySelectorAll('.autocomplete-item');
+    if (!items.length) return;
+    if (evt.key === 'ArrowDown') { evt.preventDefault(); setActive((activeIndex + 1) % items.length); }
+    else if (evt.key === 'ArrowUp') { evt.preventDefault(); setActive((activeIndex - 1 + items.length) % items.length); }
+    else if (evt.key === 'Enter' && activeIndex >= 0) { evt.preventDefault(); items[activeIndex].dispatchEvent(new MouseEvent('mousedown')); }
+    else if (evt.key === 'Escape') { hide(); }
+  });
+  input.addEventListener('blur', function () { setTimeout(hide, 150); });
+})();
+</script>
+
+{% if q and not info %}
+  {% if candidats %}
+  <div class="alert alert-info">
+    Plusieurs paramètres correspondent à « {{ q }} ». Choisissez celui qui vous intéresse :
+  </div>
+  <div class="list-group mb-4">
+    {% for p in candidats %}
+    <a href="?q={{ p.cdparametre|urlencode }}" class="list-group-item list-group-item-action d-flex justify-content-between align-items-center">
+      <span>{{ p.libelle }} <span class="text-muted small">— code {{ p.cdparametre }}{% if p.sigle %}, sigle {{ p.sigle }}{% endif %}</span></span>
+      <span class="badge badge-light">{{ p.n|milliers }} analyse{{ p.n|pluralize }}</span>
+    </a>
+    {% endfor %}
+  </div>
+  {% else %}
+  <div class="alert alert-warning">Aucun paramètre ne correspond à « {{ q }} ». Essayez une partie du nom, par exemple « nitrate » ou « plomb ».</div>
+  {% endif %}
+{% endif %}
+
+{% if info %}
+<div class="d-flex flex-wrap align-items-center justify-content-between mb-1">
+  <h2 class="h4 mb-0 mr-3">{{ info.libelle }}</h2>
+  <button type="button" class="btn btn-outline-primary btn-sm my-1" data-toggle="collapse" data-target="#carte-panneau"
+          aria-expanded="{% if carte_ouverte %}true{% else %}false{% endif %}" aria-controls="carte-panneau"
+          title="Afficher la carte par département">
+    <i class="fas fa-globe-europe" aria-hidden="true"></i> Carte par département
+  </button>
+</div>
+<p class="text-muted mb-3">
+  Code {{ info.cdparametre }}{% if info.sigle %} · sigle {{ info.sigle }}{% endif %}{% if info.unite %} · unité {{ info.unite }}{% endif %}
+  {% if info.qualitatif %} · paramètre qualitatif (résultat exprimé en texte){% endif %}
+  <br>
+  Limite de qualité : <strong>{{ info.limites|join:" / "|default:"aucune" }}</strong>
+  · Référence de qualité : <strong>{{ info.references|join:" / "|default:"aucune" }}</strong>
+</p>
+
+<div class="row mb-2">
+  <div class="col-md-3 col-6 mb-3">
+    <div class="card text-center h-100">
+      <div class="card-body">
+        <h3 class="mb-0">{{ stats.nb_analyses|milliers }}</h3>
+        <div class="text-muted">Analyses</div>
+      </div>
+    </div>
+  </div>
+  <div class="col-md-3 col-6 mb-3">
+    <div class="card text-center h-100">
+      <div class="card-body">
+        <h3 class="mb-0">{{ stats.nb_communes|milliers }}</h3>
+        <div class="text-muted">Communes contrôlées</div>
+      </div>
+    </div>
+  </div>
+  {% if not info.qualitatif and stats.nb_valeurs %}
+  <div class="col-md-3 col-6 mb-3">
+    <div class="card text-center h-100">
+      <div class="card-body">
+        <h3 class="mb-0">{{ stats.mediane|nombre }}{% if info.unite %} <small>{{ info.unite }}</small>{% endif %}</h3>
+        <div class="text-muted">Valeur médiane</div>
+        <div class="small text-muted">de {{ stats.vmin|nombre }} à {{ stats.vmax|nombre }}</div>
+      </div>
+    </div>
+  </div>
+  {% endif %}
+  {% if info.a_limite %}
+  <div class="col-md-3 col-6 mb-3">
+    <div class="card text-center h-100 {% if stats.nb_ko_limite %}border-danger{% else %}border-success{% endif %}">
+      <div class="card-body">
+        <h3 class="mb-0 {% if stats.nb_ko_limite %}text-danger{% else %}text-success{% endif %}">{{ stats.nb_ko_limite|milliers }}</h3>
+        <div class="text-muted">Dépassement{{ stats.nb_ko_limite|pluralize }} de la limite</div>
+        <div class="small text-muted">{{ stats.pct_ko_limite|pourcent }} des analyses · {{ stats.nb_communes_ko|milliers }} commune{{ stats.nb_communes_ko|pluralize }}</div>
+      </div>
+    </div>
+  </div>
+  {% endif %}
+  {% if info.a_reference %}
+  <div class="col-md-3 col-6 mb-3">
+    <div class="card text-center h-100 {% if stats.nb_ko_reference %}border-warning{% else %}border-success{% endif %}">
+      <div class="card-body">
+        <h3 class="mb-0 {% if stats.nb_ko_reference %}text-ko-reference{% else %}text-success{% endif %}">{{ stats.nb_ko_reference|milliers }}</h3>
+        <div class="text-muted">Dépassement{{ stats.nb_ko_reference|pluralize }} de la référence</div>
+        <div class="small text-muted">{{ stats.pct_ko_reference|pourcent }} des analyses</div>
+      </div>
+    </div>
+  </div>
+  {% endif %}
+</div>
+<p class="text-muted small mb-4">
+  Indicateurs calculés sur {% if filtres.annee %}l'année {{ filtres.annee }}{% else %}toutes les années disponibles{% endif %}{% if filtres.cddept %}, département {{ filtres.cddept }}{% else %}, France entière{% endif %}.
+  La <em>limite</em> de qualité est un seuil sanitaire ; la <em>référence</em> de qualité est un indicateur de fonctionnement des installations, sans risque sanitaire direct.
+  {% if not info.a_limite and not info.a_reference %}Aucun seuil chiffré n'est publié pour ce paramètre : les dépassements ne peuvent pas être évalués.{% endif %}
+</p>
+
+{% include "frontoffice/_carte_parametre.html" %}
+
+{% if stats.departements_ko %}
+<div class="card mb-4">
+  <div class="card-header"><strong>Départements les plus concernés par un dépassement de la limite</strong></div>
+  <div class="table-responsive">
+    <table class="table table-sm mb-0">
+      <thead><tr><th>Département</th><th class="text-right">Analyses</th><th class="text-right">Dépassements</th><th class="text-right">Part</th><th></th></tr></thead>
+      <tbody>
+        {% for d in stats.departements_ko %}
+        <tr>
+          <td>{{ d.cddept }}</td>
+          <td class="text-right">{{ d.n|milliers }}</td>
+          <td class="text-right text-danger font-weight-bold">{{ d.ko|milliers }}</td>
+          <td class="text-right">{{ d.pct|pourcent }}</td>
+          <td class="text-right"><a href="?{% query_transform cddept=d.cddept depassement='limite' %}">Voir ces analyses</a></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endif %}
+
+<form method="get" class="results-filters card card-body mb-3" id="filtres-resultats" aria-label="Filtrer les analyses">
+  <input type="hidden" name="q" value="{{ info.cdparametre }}">
+  {% if carte_ouverte %}<input type="hidden" name="carte" value="1">{% endif %}
+  <div class="form-row align-items-end">
+    <div class="col-lg-2 col-sm-6 mb-2">
+      <label for="f-annee" class="small font-weight-bold mb-1">Année</label>
+      <select name="annee" id="f-annee" class="custom-select custom-select-sm">
+        <option value="">Toutes</option>
+        {% for a in info.annees %}
+          <option value="{{ a.annee }}" {% if filtres.annee == a.annee %}selected{% endif %}>{{ a.annee }} ({{ a.n|milliers }})</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="col-lg-3 col-sm-6 mb-2">
+      <label for="f-dept" class="small font-weight-bold mb-1">Département</label>
+      <select name="cddept" id="f-dept" class="custom-select custom-select-sm">
+        <option value="">France entière</option>
+        {% for d in info.departements %}
+          <option value="{{ d.cddept }}" {% if filtres.cddept == d.cddept %}selected{% endif %}>{{ d.cddept }} ({{ d.n|milliers }})</option>
+        {% endfor %}
+      </select>
+    </div>
+    {% if depassement_choix %}
+    <div class="col-lg-4 col-sm-6 mb-2">
+      <label for="f-depassement" class="small font-weight-bold mb-1">Résultats</label>
+      <select name="depassement" id="f-depassement" class="custom-select custom-select-sm">
+        <option value="">Toutes les analyses</option>
+        {% for key, label in depassement_choix %}
+          <option value="{{ key }}" {% if filtres.depassement == key %}selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    {% endif %}
+    <div class="col-lg-3 col-sm-6 mb-2">
+      <label for="f-ordre" class="small font-weight-bold mb-1">Ordre</label>
+      <select name="ordre" id="f-ordre" class="custom-select custom-select-sm">
+        {% for key, label in ordres %}
+          <option value="{{ key }}" {% if ordre == key %}selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+    </div>
+  </div>
+  <noscript><button type="submit" class="btn btn-sm btn-primary mb-2">Filtrer</button></noscript>
+  <div class="d-flex flex-wrap justify-content-between align-items-center small">
+    <span class="results-count" aria-live="polite">
+      <strong>{{ nb_filtres|milliers }}</strong> analyse{{ nb_filtres|pluralize }}
+      {% if filtres_actifs %}correspond{{ nb_filtres|pluralize:"ent" }} aux filtres{% endif %}
+      {% if liste_tronquee %} — affichage des {{ resultats|length }} {% if ordre == "asc" %}plus anciennes{% elif ordre == "valeur" %}valeurs les plus élevées{% else %}plus récentes{% endif %}{% endif %}
+    </span>
+    {% if filtres_actifs or ordre != "desc" %}
+      <a href="?q={{ info.cdparametre|urlencode }}" class="results-reset"><i class="fas fa-times" aria-hidden="true"></i> Réinitialiser les filtres</a>
+    {% endif %}
+  </div>
+</form>
+<script>
+(function () {
+  var form = document.getElementById('filtres-resultats');
+  form.querySelectorAll('select').forEach(function (sel) {
+    sel.addEventListener('change', function () { form.submit(); });
+  });
+})();
+</script>
+
+{% if resultats %}
+<div class="table-responsive">
+  <table class="table table-striped table-hover">
+    <thead>
+      <tr>
+        <th>Date</th>
+        <th>Commune</th>
+        <th>Réseau</th>
+        <th>Résultat</th>
+        <th><abbr title="Limite de qualité (seuil sanitaire)">Limite</abbr></th>
+        <th><abbr title="Référence de qualité (indicateur de fonctionnement)">Référence</abbr></th>
+        <th></th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for r in resultats %}
+      <tr id="plv-{{ r.referenceprel }}-{{ r.cdreseau }}"{% if r.ko %} class="ko-{{ r.ko }}"{% endif %}>
+        <td class="text-nowrap">{{ r.dateprel|date:"d/m/Y"|default:"" }}</td>
+        <td>{{ r.nomcommuneprinc }} <span class="text-muted small">({{ r.inseecommuneprinc }})</span></td>
+        <td>{{ r.cdreseau }} — {{ r.ugelib }}</td>
+        <td class="text-nowrap">
+          {% if r.qualitparam == "O" %}{{ r.rqana }}
+          {% elif r.ko %}<strong>{{ r.valtraduite|nombre }}</strong> {{ r.unite }}
+          {% elif r.valtraduite is not None %}{{ r.valtraduite|nombre }} {{ r.unite }}
+          {% else %}{{ r.rqana }}{% endif %}
+          {% if r.ko == "limite" %}<span class="badge badge-danger ml-1">Limite dépassée</span>
+          {% elif r.ko == "reference" %}<span class="badge badge-warning ml-1">Référence dépassée</span>{% endif %}
+        </td>
+        <td class="text-nowrap">{{ r.limitequal|default:"—" }}</td>
+        <td class="text-nowrap">{{ r.refqual|default:"—" }}</td>
+        <td class="text-nowrap">
+          <a href="{% url 'frontoffice:prelevement_detail' r.referenceprel %}?reseau={{ r.cdreseau|urlencode }}&amp;retour={{ request.get_full_path|urlencode }}" class="btn btn-sm btn-outline-primary">Prélèvement</a>
+          {% if graphique_disponible %}
+          <a href="{% url 'frontoffice:graphique_parametre' r.inseecommuneprinc info.cdparametre %}?retour={{ request.get_full_path|urlencode }}"
+             class="btn btn-sm btn-link" title="Évolution à {{ r.nomcommuneprinc }}"><i class="fas fa-chart-line" aria-hidden="true"></i><span class="sr-only">Évolution à {{ r.nomcommuneprinc }}</span></a>
+          {% endif %}
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% else %}
+<div class="alert alert-info">Aucune analyse ne correspond aux filtres choisis.</div>
+{% endif %}
+{% endif %}
+{% endblock %}

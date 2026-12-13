@@ -1,0 +1,38 @@
+{% extends "_erreur_autonome.html" %}
+{% block title %}Erreur du serveur{% endblock %}
+{% block style %}
+    .case { --ombre: var(--alerte); }
+    .goutte { position: absolute; width: .55rem; height: .75rem; background: var(--accent);
+      border-radius: 50% 50% 50% 50% / 60% 60% 40% 40%; animation: goutte 1.6s ease-in infinite; opacity: 0; }
+    @keyframes goutte { 0% { transform: translateY(0); opacity: 0; } 15% { opacity: 1; } 100% { transform: translateY(70px); opacity: 0; } }
+{% endblock %}
+{% block contenu %}
+    <div class="case" aria-hidden="true" style="position: relative;">
+      <span class="case-num">500</span>
+      <span class="case-sym">Fu</span>
+      <span class="case-nom">Fuitium</span>
+      <span class="case-masse">pression : en baisse</span>
+      <span class="goutte" style="left: 45%; bottom: -1rem;"></span>
+      <span class="goutte" style="left: 60%; bottom: -1rem; animation-delay: .8s;"></span>
+    </div>
+    <div class="texte">
+      <p class="accroche">// erreur 500 · incident sur le réseau</p>
+      <h1>Fuite détectée dans la canalisation.</h1>
+      <p class="muted">Une erreur imprévue s'est produite de notre côté pendant la préparation de cette page.
+        Vous n'y êtes pour rien : l'incident a été consigné dans le journal du serveur.</p>
+      <table>
+        <thead><tr><th>Paramètre</th><th>Résultat</th><th>Limite de qualité</th></tr></thead>
+        <tbody>
+          <tr class="ko"><td>Pression du serveur</td><td><strong>0 bar</strong></td><td><strong>&gt;=1 bar</strong></td></tr>
+          <tr><td>Vos données personnelles</td><td>non concernées</td><td>—</td></tr>
+          <tr><td>Eau du robinet</td><td>toujours là</td><td>—</td></tr>
+        </tbody>
+      </table>
+      <div class="conclusion" role="note"><strong>Conclusion :</strong> page non distribuée.
+        Recommandation : réessayez dans un instant, ou repartez de l'accueil.</div>
+      <div class="boutons">
+        <a href="/" class="btn btn-plein">Retour à l'accueil</a>
+        <a href="" class="btn">Réessayer</a>
+      </div>
+    </div>
+{% endblock %}
