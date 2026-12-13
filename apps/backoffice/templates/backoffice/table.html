@@ -1,0 +1,73 @@
+{% extends "backoffice/base.html" %}
+{% load backoffice_extras %}
+{% block title %}{{ table_label }}{% endblock %}
+{% block page_title %}{{ table_label }}{% endblock %}
+{% block content %}
+<div class="card">
+  <div class="card-header">
+    <h3 class="card-title">{{ result.total }} ligne{{ result.total|pluralize }}</h3>
+    <div class="card-tools">
+      <a href="{% url 'backoffice:table' table_key %}" class="btn btn-sm btn-secondary">Réinitialiser les filtres</a>
+    </div>
+  </div>
+  <div class="card-body p-0">
+    <div class="table-responsive">
+      <form method="get">
+        <input type="hidden" name="sort" value="{{ sort|default:'' }}">
+        <input type="hidden" name="dir" value="{{ direction }}">
+        <table class="table table-bordered table-sm table-hover mb-0">
+          <thead>
+            <tr>
+              {% for col in columns_info %}
+              <th>
+                <a href="?{% query_transform sort=col.name dir=col.next_dir page=None %}" class="text-dark">
+                  {{ col.label }}
+                  {% if col.active_sort %}
+                    <i class="fas fa-sort-{% if direction == 'desc' %}down{% else %}up{% endif %}"></i>
+                  {% endif %}
+                </a>
+              </th>
+              {% endfor %}
+            </tr>
+            <tr>
+              {% for col in columns_info %}
+              <th>
+                <input type="text" name="{{ col.name }}" value="{{ col.filter_value }}"
+                       class="form-control form-control-sm" placeholder="Filtrer…">
+              </th>
+              {% endfor %}
+            </tr>
+          </thead>
+          <tbody>
+            {% for row in result.rows %}
+            <tr>
+              {% for col in columns_info %}
+              <td>{{ row|get_item:col.name|default_if_none:"" }}</td>
+              {% endfor %}
+            </tr>
+            {% empty %}
+            <tr><td colspan="{{ columns_info|length }}" class="text-muted text-center p-3">Aucune ligne.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+        <div class="p-2">
+          <button type="submit" class="btn btn-primary btn-sm"><i class="fas fa-filter"></i> Filtrer</button>
+        </div>
+      </form>
+    </div>
+  </div>
+  <div class="card-footer clearfix">
+    <nav>
+      <ul class="pagination pagination-sm m-0 float-right">
+        <li class="page-item {% if result.page <= 1 %}disabled{% endif %}">
+          <a class="page-link" href="?{% query_transform page=result.page|add:'-1' %}">&laquo;</a>
+        </li>
+        <li class="page-item disabled"><span class="page-link">Page {{ result.page }} / {{ result.total_pages }}</span></li>
+        <li class="page-item {% if result.page >= result.total_pages %}disabled{% endif %}">
+          <a class="page-link" href="?{% query_transform page=result.page|add:'1' %}">&raquo;</a>
+        </li>
+      </ul>
+    </nav>
+  </div>
+</div>
+{% endblock %}

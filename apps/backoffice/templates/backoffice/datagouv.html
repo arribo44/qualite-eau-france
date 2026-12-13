@@ -1,0 +1,384 @@
+{% extends "backoffice/base.html" %}
+{% load backoffice_extras %}
+{% block title %}Mises à jour data.gouv{% endblock %}
+{% block page_title %}Mises à jour data.gouv.fr{% endblock %}
+{% block extra_head %}
+<style>
+  .dg-files li { list-style: none; white-space: nowrap; }
+  .dg-files { padding-left: 0; margin: 0; font-size: .875rem; }
+  .dg-problems { margin: .35rem 0 0; padding-left: 1.1rem; font-size: .85rem; }
+  .dg-log { max-height: 220px; overflow-y: auto; font-family: monospace; font-size: .8rem;
+            background: #f8f9fa; border-radius: .25rem; padding: .5rem .75rem; margin: 0; }
+  .dg-log .lvl-error { color: #c0392b; } .dg-log .lvl-warning { color: #a66300; }
+  .dg-log .lvl-success { color: #1e7e34; }
+  .dg-plan li { list-style: none; }
+  .dg-plan { padding-left: 0; margin-bottom: .75rem; }
+  tr.dg-row-secondary { opacity: .75; }
+</style>
+{% endblock %}
+{% block content %}
+
+<div class="card card-outline card-primary">
+  <div class="card-body">
+    <p class="mb-2">
+      Cet écran compare les fichiers publiés sur
+      <a href="{{ dataset_url }}" target="_blank" rel="noopener">data.gouv.fr</a>
+      (« Résultats du contrôle sanitaire de l'eau distribuée commune par commune »)
+      avec les fichiers présents sur le serveur et les données chargées en base,
+      puis indique pour chaque année ce qu'il faut faire.
+    </p>
+    <p class="text-muted small mb-0">
+      Les téléchargements s'exécutent en arrière-plan : vous pouvez quitter la page.
+      Chaque archive est vérifiée (taille et empreinte) avant de remplacer les fichiers,
+      et un import qui échoue laisse les données en base intactes.
+    </p>
+  </div>
+  <div class="card-footer d-flex justify-content-between align-items-center">
+    <span class="text-muted small">
+      {% if not api_error %}Espace disque libre : <strong>{{ free_space }}</strong>{% endif %}
+    </span>
+    <a href="?actualiser=1" class="btn btn-sm btn-outline-secondary">
+      <i class="fas fa-sync-alt"></i> Actualiser depuis data.gouv.fr
+    </a>
+  </div>
+</div>
+
+{# Suivi du traitement en cours ou du dernier traitement (rempli en JS). #}
+<div id="dg-job" class="d-none"></div>
+{{ job|json_script:"dg-job-data" }}
+
+{% if api_error %}
+  <div class="alert alert-danger">
+    <h5><i class="icon fas fa-exclamation-triangle"></i> data.gouv.fr est injoignable</h5>
+    {{ api_error }}<br>
+    Vérifiez la connexion Internet du serveur puis cliquez sur « Actualiser ».
+    Les données déjà en base restent consultables.
+  </div>
+{% else %}
+
+  {% if leftovers %}
+  <div class="alert alert-warning">
+    <i class="fas fa-broom"></i>
+    Fichiers temporaires laissés par un téléchargement interrompu ({{ leftovers|length }}) :
+    ils seront supprimés automatiquement au prochain traitement.
+  </div>
+  {% endif %}
+
+  {# Synthèse et action groupée #}
+  {% if recommended %}
+  <div class="callout callout-warning">
+    <h5>
+      {{ recommended|length }} action{{ recommended|length|pluralize }} recommandée{{ recommended|length|pluralize }}
+      {% if counts.danger %}<span class="badge badge-danger ml-2">{{ counts.danger }} erreur{{ counts.danger|pluralize }}</span>{% endif %}
+    </h5>
+    <ul class="mb-2">
+      {% for r in recommended %}
+        <li><strong>{{ r.year }}</strong> — {{ r.status }} : {{ r.action_label|lower }}</li>
+      {% endfor %}
+    </ul>
+    {% if not space_ok %}
+      <div class="alert alert-danger py-2 mb-2">
+        Espace disque insuffisant pour tout traiter d'un coup : environ {{ needed_space }} nécessaires,
+        {{ free_space }} libres. Traitez les années une par une ou libérez de l'espace.
+      </div>
+    {% endif %}
+    <form method="post" action="{% url 'backoffice:datagouv_start' %}" class="dg-start-form"
+          onsubmit="return confirm('Lancer les {{ recommended|length }} action(s) recommandée(s) ? Les années concernées seront remplacées en base par la version officielle.');">
+      {% csrf_token %}
+      <input type="hidden" name="plan" value="{{ recommended_plan }}">
+      <button type="submit" class="btn btn-warning dg-action" {% if not space_ok %}disabled{% endif %}>
+        <i class="fas fa-play"></i> Lancer les actions recommandées
+        <small>(environ {{ needed_space }} d'espace disque)</small>
+      </button>
+    </form>
+  </div>
+  {% else %}
+  <div class="callout callout-success">
+    <h5><i class="fas fa-check-circle text-success"></i> Tout est à jour</h5>
+    <p class="mb-0">Les années suivies correspondent à la dernière version publiée sur data.gouv.fr.</p>
+  </div>
+  {% endif %}
+
+  {# Tableau par année #}
+  <div class="card">
+    <div class="card-header">
+      <h3 class="card-title">Diagnostic par année</h3>
+      <div class="card-tools">
+        {% for level, label in levels.items %}
+          {% if counts|get_item:level %}
+            <span class="badge badge-{{ level }}">{{ counts|get_item:level }} · {{ label }}</span>
+          {% endif %}
+        {% endfor %}
+      </div>
+    </div>
+    <div class="card-body p-0">
+      <div class="table-responsive">
+        <table class="table table-bordered mb-0">
+          <thead>
+            <tr>
+              <th style="width:5rem">Année</th>
+              <th>Publication data.gouv.fr</th>
+              <th>Fichiers sur le serveur</th>
+              <th>En base</th>
+              <th style="min-width:22rem">Diagnostic</th>
+              <th class="text-right">Action</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for r in rows %}
+            <tr class="dg-row-{{ r.level }}">
+              <td class="align-middle"><strong>{{ r.year }}</strong></td>
+              <td class="small">
+                {% if r.resource %}
+                  {{ r.resource.last_modified|slice:":10" }}<br>
+                  <span class="text-muted">{{ r.resource.title }} · {{ r.resource.filesize|taille }}</span>
+                {% else %}
+                  <span class="text-muted">non publiée</span>
+                {% endif %}
+              </td>
+              <td>
+                <ul class="dg-files">
+                  {% for f in r.files %}
+                  <li title="{{ f.label }}">
+                    {% if not f.present %}
+                      <i class="fas fa-times-circle text-muted"></i> <span class="text-muted">{{ f.kind }}</span>
+                    {% elif f.problem %}
+                      <i class="fas fa-exclamation-circle text-danger"></i> <span class="text-danger">{{ f.kind }}</span>
+                    {% else %}
+                      <i class="fas fa-check-circle text-success"></i> {{ f.kind }}
+                      <span class="text-muted">{{ f.size|taille }}</span>
+                    {% endif %}
+                  </li>
+                  {% endfor %}
+                </ul>
+              </td>
+              <td class="small">
+                {% if r.in_db %}
+                  {{ r.db_plv }} prélèvements<br>{{ r.db_result }} résultats
+                {% else %}
+                  <span class="text-muted">—</span>
+                {% endif %}
+              </td>
+              <td>
+                <span class="badge badge-{{ r.level }}">{{ r.status }}</span>
+                <div class="small mt-1">{{ r.explanation }}</div>
+                {% if r.problems %}
+                  <ul class="dg-problems text-danger">
+                    {% for p in r.problems %}<li>{{ p }}</li>{% endfor %}
+                  </ul>
+                {% endif %}
+              </td>
+              <td class="text-right align-middle">
+                {% if r.action %}
+                <form method="post" action="{% url 'backoffice:datagouv_start' %}" class="dg-start-form"
+                      onsubmit="return confirm('{{ r.action_label|escapejs }} {{ r.year }} ?');">
+                  {% csrf_token %}
+                  <input type="hidden" name="plan" value="{{ r.year }}:{{ r.action }}">
+                  <button type="submit"
+                          class="btn btn-sm dg-action {% if r.level == 'danger' %}btn-danger{% elif r.recommended %}btn-warning{% else %}btn-outline-secondary{% endif %}">
+                    {% if r.action == "importer" %}<i class="fas fa-file-import"></i>{% else %}<i class="fas fa-cloud-download-alt"></i>{% endif %}
+                    {{ r.action_label }}
+                  </button>
+                </form>
+                {% endif %}
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <div class="card collapsed-card">
+    <div class="card-header">
+      <h3 class="card-title">Comprendre les diagnostics</h3>
+      <div class="card-tools">
+        <button type="button" class="btn btn-tool" data-card-widget="collapse"><i class="fas fa-plus"></i></button>
+      </div>
+    </div>
+    <div class="card-body small">
+      <dl class="mb-0">
+        <dt><span class="badge badge-danger">Fichiers erronés ou incomplets</span></dt>
+        <dd>Un fichier manque, est vide, n'a pas les colonnes attendues ou n'a plus la taille du
+            téléchargement (tronqué, modifié). Retéléchargez l'année.</dd>
+        <dt><span class="badge badge-danger">Téléchargement interrompu</span></dt>
+        <dd>Le serveur s'est arrêté pendant l'extraction : les fichiers peuvent mélanger deux versions.</dd>
+        <dt><span class="badge badge-danger">Import incomplet en base</span></dt>
+        <dd>L'une des tables PLV ou RESULT est vide pour cette année : réimportez.</dd>
+        <dt><span class="badge badge-warning">Nouvelle version disponible</span></dt>
+        <dd>Le ministère a republié l'année (corrections, ajouts). L'année en cours est
+            republiée régulièrement.</dd>
+        <dt><span class="badge badge-warning">Non téléchargée</span> / <span class="badge badge-warning">Téléchargée, non importée</span> / <span class="badge badge-warning">Base pas à jour</span></dt>
+        <dd>L'année est publiée mais pas encore (ou pas entièrement) disponible sur le site.</dd>
+        <dt>Communes / réseaux (UDI_COM)</dt>
+        <dd>Synchronisés automatiquement à chaque import, sans validation : l'année la plus récente
+            fait référence, une année plus ancienne ne fait qu'ajouter les communes et réseaux absents.</dd>
+        <dt><span class="badge badge-info">Version non vérifiable</span></dt>
+        <dd>Fichiers déposés à la main : on ne peut pas savoir s'ils correspondent à la version
+            publiée. Les remplacer une fois active le suivi automatique.</dd>
+        <dt><span class="badge badge-info">Fichiers source absents</span></dt>
+        <dd>Les données sont en base mais les fichiers ont été effacés du disque : sans conséquence
+            pour le site, mais nécessaires pour réimporter ou comparer UDI_COM.</dd>
+        <dt><span class="badge badge-secondary">Disponible</span></dt>
+        <dd>Année ancienne non utilisée par le site, que vous pouvez ajouter pour élargir l'historique.</dd>
+      </dl>
+    </div>
+  </div>
+{% endif %}
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+(function () {
+  var panel = document.getElementById('dg-job');
+  var statusUrl = '{% url "backoffice:datagouv_status" %}';
+  var cancelUrl = '{% url "backoffice:datagouv_cancel" %}';
+  var ackUrl = '{% url "backoffice:datagouv_acknowledge" %}';
+  var csrf = '{{ csrf_token }}';
+  var job = JSON.parse(document.getElementById('dg-job-data').textContent);
+  var wasRunning = job && job.running;
+
+  var STATUS = {
+    en_cours: ['info', 'En cours'], succes: ['success', 'Terminé avec succès'],
+    echec: ['danger', 'Échec'], annule: ['secondary', 'Annulé']
+  };
+  var YEAR_STATE = {
+    en_attente: ['far fa-clock text-muted', 'en attente'], en_cours: ['fas fa-spinner fa-spin text-info', 'en cours'],
+    succes: ['fas fa-check-circle text-success', 'terminé'], echec: ['fas fa-times-circle text-danger', 'échec'],
+    annule: ['fas fa-ban text-muted', 'annulé']
+  };
+
+  function el(tag, cls, text) {
+    var e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text !== undefined) e.textContent = text;
+    return e;
+  }
+  function mo(n) { return (n / 1048576).toFixed(0) + ' Mo'; }
+
+  function render(data) {
+    panel.innerHTML = '';
+    if (!data || !data.id) { panel.classList.add('d-none'); return; }
+    var st = STATUS[data.status] || ['secondary', data.status];
+    var card = el('div', 'card card-outline card-' + st[0]);
+    var header = el('div', 'card-header');
+    var title = el('h3', 'card-title');
+    title.appendChild(el('span', 'badge badge-' + st[0] + ' mr-2', st[1]));
+    title.appendChild(document.createTextNode(
+      (data.running ? 'Traitement en cours' : 'Dernier traitement') + ' — lancé par ' + data.user +
+      ' le ' + new Date(data.started_at * 1000).toLocaleString('fr-FR')));
+    header.appendChild(title);
+    card.appendChild(header);
+
+    var body = el('div', 'card-body');
+    var plan = el('ul', 'dg-plan');
+    (data.plan || []).forEach(function (p) {
+      var ys = YEAR_STATE[p.state] || YEAR_STATE.en_attente;
+      var li = el('li');
+      li.appendChild(el('i', ys[0] + ' mr-2'));
+      li.appendChild(el('strong', '', p.year + ' '));
+      li.appendChild(document.createTextNode('— ' + p.action_label + ' (' + ys[1] + ')'));
+      if (data.running && p.year === data.current_year) {
+        li.appendChild(el('span', 'text-info ml-2', '· ' + data.step_label));
+      }
+      plan.appendChild(li);
+    });
+    body.appendChild(plan);
+
+    if (data.running && data.step === 'telechargement') {
+      var pct = data.total ? Math.round(100 * data.received / data.total) : 0;
+      var prog = el('div', 'progress mb-2');
+      var bar = el('div', 'progress-bar progress-bar-striped progress-bar-animated bg-info');
+      bar.style.width = pct + '%';
+      bar.setAttribute('role', 'progressbar');
+      bar.setAttribute('aria-valuenow', pct);
+      prog.appendChild(bar);
+      body.appendChild(prog);
+      body.appendChild(el('div', 'small text-muted mb-2',
+        'Téléchargement : ' + mo(data.received) + (data.total ? ' / ' + mo(data.total) + ' (' + pct + ' %)' : '')));
+    }
+
+    if (data.error) {
+      body.appendChild(el('div', 'alert alert-' + (data.status === 'annule' ? 'secondary' : 'danger') + ' py-2', data.error));
+    }
+
+    if (data.log && data.log.length) {
+      var log = el('pre', 'dg-log');
+      data.log.slice(-40).forEach(function (l) {
+        log.appendChild(el('div', 'lvl-' + l.level,
+          new Date(l.t * 1000).toLocaleTimeString('fr-FR') + '  ' + l.msg));
+      });
+      body.appendChild(log);
+      setTimeout(function () { log.scrollTop = log.scrollHeight; }, 0);
+    }
+
+    // Résultat lu : une coche permet de masquer ce panneau (pour tous les
+    // administrateurs) une fois le traitement terminé.
+    if (!data.running) {
+      var ack = el('div', 'custom-control custom-checkbox mt-3');
+      var box = el('input', 'custom-control-input');
+      box.type = 'checkbox'; box.id = 'dg-ack';
+      var lab = el('label', 'custom-control-label font-weight-normal',
+                   "J'ai pris connaissance de ce résultat — masquer ce message");
+      lab.htmlFor = 'dg-ack';
+      ack.appendChild(box); ack.appendChild(lab);
+      box.addEventListener('change', function () {
+        if (!box.checked) return;
+        box.disabled = true;
+        var params = new URLSearchParams({ job_id: data.id });
+        fetch(ackUrl, { method: 'POST', credentials: 'same-origin', body: params,
+                        headers: { 'X-CSRFToken': csrf, 'X-Requested-With': 'fetch' } })
+          .then(function (r) { return r.json(); })
+          .then(function (res) {
+            if (res.ok) { panel.classList.add('d-none'); panel.innerHTML = ''; }
+            else { box.checked = false; box.disabled = false; }
+          })
+          .catch(function () { box.checked = false; box.disabled = false; });
+      });
+      body.appendChild(ack);
+    }
+    card.appendChild(body);
+
+    if (data.running) {
+      var footer = el('div', 'card-footer text-right');
+      var form = el('form');
+      form.method = 'post';
+      form.action = cancelUrl;
+      form.onsubmit = function () { return confirm("Interrompre le traitement ? L'étape en cours sera annulée ; les données déjà en base restent intactes."); };
+      var tok = el('input'); tok.type = 'hidden'; tok.name = 'csrfmiddlewaretoken'; tok.value = csrf;
+      var btn = el('button', 'btn btn-sm btn-outline-danger', 'Annuler le traitement');
+      btn.type = 'submit';
+      form.appendChild(tok); form.appendChild(btn);
+      footer.appendChild(form);
+      card.appendChild(footer);
+    }
+    panel.appendChild(card);
+    panel.classList.remove('d-none');
+
+    // Pas de second lancement tant qu'un traitement tourne.
+    document.querySelectorAll('.dg-action').forEach(function (b) {
+      if (data.running) { b.disabled = true; b.title = 'Un traitement est déjà en cours'; }
+    });
+  }
+
+  function poll() {
+    fetch(statusUrl, { credentials: 'same-origin' })
+      .then(function (r) { return r.json(); })
+      .then(function (data) {
+        render(data);
+        if (data.running) {
+          setTimeout(poll, 2000);
+        } else if (wasRunning) {
+          // Fin du traitement : on recharge pour mettre à jour le diagnostic.
+          window.location.replace(window.location.pathname);
+        }
+      })
+      .catch(function () { setTimeout(poll, 5000); });
+  }
+
+  render(job);
+  if (job && job.running) setTimeout(poll, 2000);
+})();
+</script>
+{% endblock %}

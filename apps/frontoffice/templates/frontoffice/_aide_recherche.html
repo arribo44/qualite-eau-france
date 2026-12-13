@@ -1,0 +1,67 @@
+{% comment %}
+Aide à la saisie + historique des 5 dernières recherches, sous un champ de recherche.
+Paramètres : cle ("commune" | "reseau"), aide (texte explicatif), exemples (liste de
+{"q", "label", "detail"}), historique_entry (recherche réussie à mémoriser, ou None).
+L'historique est conservé uniquement dans le navigateur (localStorage), jamais sur le serveur.
+{% endcomment %}
+<div class="search-help mt-2" id="aide-{{ cle }}">
+  <p class="search-help-text mb-1">{{ aide }}</p>
+  <div class="search-examples mb-2">
+    <span class="search-help-label">Exemples :</span>
+    {% for ex in exemples %}
+      <a href="?q={{ ex.q|urlencode }}" class="search-chip" title="{{ ex.detail }}">{{ ex.label }}</a>
+    {% endfor %}
+  </div>
+  <div class="search-history d-none" id="historique-{{ cle }}">
+    <span class="search-help-label"><i class="fas fa-history" aria-hidden="true"></i> Recherches récentes :</span>
+    <span class="search-history-items"></span>
+    <button type="button" class="btn btn-link btn-sm search-history-clear">Effacer l'historique</button>
+  </div>
+</div>
+{{ historique_entry|json_script:historique_id }}
+<script>
+(function () {
+  var KEY = 'qualite-eau:historique:{{ cle }}';
+  var MAX = 5;
+  var box = document.getElementById('historique-{{ cle }}');
+  var itemsEl = box.querySelector('.search-history-items');
+
+  function load() {
+    try {
+      var data = JSON.parse(localStorage.getItem(KEY) || '[]');
+      return Array.isArray(data) ? data.filter(function (e) { return e && typeof e.q === 'string'; }) : [];
+    } catch (e) { return []; }
+  }
+  function save(list) {
+    try { localStorage.setItem(KEY, JSON.stringify(list.slice(0, MAX))); } catch (e) { /* navigation privée */ }
+  }
+
+  // Mémorise la recherche affichée si elle a donné un résultat.
+  var entry = JSON.parse(document.getElementById('{{ historique_id }}').textContent);
+  var list = load();
+  if (entry && entry.q) {
+    list = list.filter(function (e) { return e.q.toLowerCase() !== entry.q.toLowerCase(); });
+    list.unshift({ q: entry.q, label: entry.label || entry.q });
+    save(list);
+  }
+
+  function render() {
+    var current = load();
+    itemsEl.innerHTML = '';
+    current.forEach(function (e) {
+      var a = document.createElement('a');
+      a.className = 'search-chip search-chip-history';
+      a.href = '?q=' + encodeURIComponent(e.q);
+      a.textContent = e.label;
+      itemsEl.appendChild(a);
+    });
+    box.classList.toggle('d-none', current.length === 0);
+  }
+
+  box.querySelector('.search-history-clear').addEventListener('click', function () {
+    try { localStorage.removeItem(KEY); } catch (e) { /* ignore */ }
+    render();
+  });
+  render();
+})();
+</script>

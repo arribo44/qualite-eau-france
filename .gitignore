@@ -1,0 +1,22 @@
+# Environnement Python
+.venv/
+__pycache__/
+*.pyc
+
+# Configuration locale et secrets
+.env
+.claude/settings.local.json
+
+# Bases de données locales
+db.sqlite3
+DATA/DUCKDB/*.db
+DATA/DUCKDB/*.db.wal
+
+# Fichiers sources data.gouv.fr (plusieurs Go, retéléchargeables via l'application)
+DATA/FICHIERS/
+
+# Documents personnels : ne pas publier
+DATA/SPECS/AttestationHebergement.pdf
+
+# Cartes de sources des bibliothèques front (inutiles au fonctionnement, ~20 Mo)
+static/**/*.map

@@ -1,0 +1,63 @@
+{% extends "backoffice/base.html" %}
+{% block title %}Import des données{% endblock %}
+{% block page_title %}Import des données{% endblock %}
+{% block content %}
+<div class="card">
+  <div class="card-header">
+    <h3 class="card-title">Années détectées dans DATA/FICHIERS/</h3>
+  </div>
+  <div class="card-body">
+    <p class="text-muted">
+      « Charger » remplace intégralement PLV et RESULT pour l'année choisie, puis
+      synchronise automatiquement les communes / réseaux (UDI_COM) : l'année la plus
+      récente fait référence, une année plus ancienne ajoute seulement les lignes
+      absentes. « Contrôle UDI_COM » permet de consulter les écarts, sans action requise.
+    </p>
+    <p class="mb-0">
+      <i class="fas fa-cloud-download-alt"></i>
+      Une année manque, ou une nouvelle version a été publiée ? Utilisez l'écran
+      <a href="{% url 'backoffice:datagouv' %}">Mises à jour data.gouv</a>, qui télécharge
+      et vérifie les fichiers officiels.
+    </p>
+  </div>
+  <div class="card-body p-0">
+    <table class="table table-striped mb-0">
+      <thead>
+        <tr>
+          <th>Année</th>
+          <th>Statut</th>
+          <th class="text-right">Action</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for row in rows %}
+        <tr>
+          <td>{{ row.year }}</td>
+          <td>
+            {% if row.loaded %}
+              <span class="badge badge-success">Chargée</span>
+            {% else %}
+              <span class="badge badge-secondary">Non chargée</span>
+            {% endif %}
+          </td>
+          <td class="text-right">
+            <a href="{% url 'backoffice:import_udi_com_diff' row.year %}" class="btn btn-sm btn-outline-warning">
+              <i class="fas fa-code-branch"></i> Contrôle UDI_COM
+            </a>
+            <form method="post" action="{% url 'backoffice:import_run' row.year %}" class="d-inline"
+                  onsubmit="return confirm('Charger PLV et RESULT pour {{ row.year }} ? {% if row.loaded %}Les données déjà chargées pour cette année seront remplacées.{% endif %}');">
+              {% csrf_token %}
+              <button type="submit" class="btn btn-sm btn-primary">
+                <i class="fas fa-file-import"></i> {% if row.loaded %}Recharger{% else %}Charger{% endif %}
+              </button>
+            </form>
+          </td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="3" class="text-muted p-3">Aucun dossier annuel trouvé dans DATA/FICHIERS/.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

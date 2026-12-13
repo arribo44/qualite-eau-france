@@ -1,0 +1,227 @@
+{% extends "frontoffice/base.html" %}
+{% block title %}Recherche par commune{% endblock %}
+{% block extra_head %}
+<style>
+  .autocomplete-wrapper { position: relative; min-width: 300px; }
+  /* Couleurs explicites : le site est toujours clair (Bootstrap 4 n'a pas de
+     mode sombre), la liste ne doit donc pas suivre le thème sombre du système. */
+  .autocomplete-list {
+    position: absolute; top: 100%; left: 0; right: 0; z-index: 20;
+    background: #fff; color: #212529;
+    border: 1px solid #ced4da; border-top: none;
+    border-radius: 0 0 .25rem .25rem; max-height: 300px; overflow-y: auto;
+    box-shadow: 0 6px 14px rgba(0,0,0,.15); margin: 0; padding: 0; list-style: none;
+    font-size: 1rem;
+  }
+  .autocomplete-item {
+    padding: .55rem .75rem; cursor: pointer; color: #212529; line-height: 1.4;
+    border-bottom: 1px solid #f1f3f5;
+  }
+  .autocomplete-item:last-child { border-bottom: none; }
+  .autocomplete-item .insee { color: #5a6169; font-size: .875rem; margin-left: .5rem; }
+  .autocomplete-item.active, .autocomplete-item:hover { background: #0d6efd; color: #fff; }
+  .autocomplete-item.active .insee, .autocomplete-item:hover .insee { color: #fff; }
+</style>
+{% endblock %}
+{% block content %}
+<h1 class="h3 mb-3">Recherche par commune</h1>
+
+<form method="get" class="mb-4" autocomplete="off" role="search">
+  <label for="commune-q" class="font-weight-bold">Commune</label>
+  <div class="d-flex flex-wrap align-items-start">
+    <div class="autocomplete-wrapper search-field mr-2 mb-2">
+      <input type="text" name="q" value="{{ q }}" class="form-control" style="width:100%"
+             placeholder="Ex. : Niort ou 79191" id="commune-q" maxlength="100"
+             aria-describedby="aide-commune"
+             role="combobox" aria-expanded="false" aria-autocomplete="list" aria-controls="commune-suggestions">
+      <ul class="autocomplete-list d-none" id="commune-suggestions" role="listbox"></ul>
+    </div>
+    <button type="submit" class="btn btn-primary mb-2"><i class="fas fa-search"></i> Rechercher</button>
+  </div>
+  {% include "frontoffice/_aide_recherche.html" with cle="commune" historique_id="historique-commune-data" %}
+</form>
+
+<script>
+(function () {
+  var input = document.getElementById('commune-q');
+  var list = document.getElementById('commune-suggestions');
+  var timer = null;
+  var activeIndex = -1;
+
+  function hide() {
+    list.classList.add('d-none');
+    list.innerHTML = '';
+    input.setAttribute('aria-expanded', 'false');
+    activeIndex = -1;
+  }
+
+  function render(results) {
+    list.innerHTML = '';
+    activeIndex = -1;
+    if (!results.length) { hide(); return; }
+    results.forEach(function (r, i) {
+      var li = document.createElement('li');
+      li.className = 'autocomplete-item';
+      li.setAttribute('role', 'option');
+      li.id = 'commune-option-' + i;
+      var name = document.createElement('span');
+      name.textContent = r.nomcommune;
+      var code = document.createElement('span');
+      code.className = 'insee';
+      code.textContent = r.inseecommune;
+      li.appendChild(name);
+      li.appendChild(code);
+      li.addEventListener('mousedown', function (evt) {
+        evt.preventDefault();
+        select(r);
+      });
+      list.appendChild(li);
+    });
+    list.classList.remove('d-none');
+    input.setAttribute('aria-expanded', 'true');
+  }
+
+  function select(r) {
+    // Le code Insee est unique, contrairement au nom (communes homonymes).
+    input.value = r.inseecommune;
+    hide();
+    input.form.submit();
+  }
+
+  function setActive(i) {
+    var items = list.querySelectorAll('.autocomplete-item');
+    items.forEach(function (el) { el.classList.remove('active'); });
+    if (i >= 0 && i < items.length) {
+      items[i].classList.add('active');
+      input.setAttribute('aria-activedescendant', items[i].id);
+    } else {
+      input.removeAttribute('aria-activedescendant');
+    }
+    activeIndex = i;
+  }
+
+  input.addEventListener('input', function () {
+    var q = input.value.trim();
+    clearTimeout(timer);
+    if (q.length < 2) { hide(); return; }
+    timer = setTimeout(function () {
+      fetch('{% url "frontoffice:commune_autocomplete" %}?q=' + encodeURIComponent(q))
+        .then(function (r) { return r.json(); })
+        .then(function (data) { render(data.results); });
+    }, 250);
+  });
+
+  input.addEventListener('keydown', function (evt) {
+    var items = list.querySelectorAll('.autocomplete-item');
+    if (!items.length) return;
+    if (evt.key === 'ArrowDown') {
+      evt.preventDefault();
+      setActive((activeIndex + 1) % items.length);
+    } else if (evt.key === 'ArrowUp') {
+      evt.preventDefault();
+      setActive((activeIndex - 1 + items.length) % items.length);
+    } else if (evt.key === 'Enter' && activeIndex >= 0) {
+      evt.preventDefault();
+      items[activeIndex].dispatchEvent(new MouseEvent('mousedown'));
+    } else if (evt.key === 'Escape') {
+      hide();
+    }
+  });
+
+  input.addEventListener('blur', function () { setTimeout(hide, 150); });
+})();
+</script>
+
+{% if q %}
+  {% if homonymes %}
+  <div class="alert alert-info">
+    Plusieurs communes portent le nom « {{ q }} ». Choisissez la vôtre :
+  </div>
+  <ul class="list-group mb-4">
+    {% for h in homonymes %}
+    <li class="list-group-item">
+      <a href="?q={{ h.inseecommune|urlencode }}">{{ h.nomcommune }}</a>
+      <span class="text-muted ml-2">Insee {{ h.inseecommune }} · département {{ h.cddept }}</span>
+    </li>
+    {% endfor %}
+  </ul>
+  {% elif commune_label %}
+  <h2 class="h4 mb-3">{{ commune_label }}</h2>
+  <div class="row mb-2">
+    <div class="col-md-3 col-6 mb-3">
+      <div class="card text-center h-100">
+        <div class="card-body">
+          <h3 class="mb-0">{{ stats.nb_annees }}</h3>
+          <div class="text-muted">Année(s)</div>
+        </div>
+      </div>
+    </div>
+    <div class="col-md-3 col-6 mb-3">
+      <div class="card text-center h-100">
+        <div class="card-body">
+          <h3 class="mb-0">{{ stats.nb_prelevements }}</h3>
+          <div class="text-muted">Prélèvements</div>
+        </div>
+      </div>
+    </div>
+    <div class="col-md-3 col-6 mb-3">
+      <div class="card text-center h-100 border-success">
+        <div class="card-body">
+          <h3 class="mb-0 text-success">{{ stats.nb_ok }}</h3>
+          <div class="text-muted">Conformes aux limites de qualité</div>
+        </div>
+      </div>
+    </div>
+    <div class="col-md-3 col-6 mb-3">
+      <div class="card text-center h-100 border-danger">
+        <div class="card-body">
+          <h3 class="mb-0 text-danger">{{ stats.nb_non_conformes }}</h3>
+          <div class="text-muted">Non conformes aux limites</div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <p class="text-muted small mb-4">
+    Conformité bactériologique et physico-chimique aux <em>limites</em> de qualité (seuils sanitaires).
+    {% if stats.nb_derogations %}{{ stats.nb_derogations }} prélèvement{{ stats.nb_derogations|pluralize }} sous dérogation.{% endif %}
+    {% if stats.nb_ref_non_conformes %}{{ stats.nb_ref_non_conformes }} prélèvement{{ stats.nb_ref_non_conformes|pluralize }} non conforme{{ stats.nb_ref_non_conformes|pluralize }} aux <em>références</em> de qualité (indicateurs de fonctionnement, sans risque sanitaire direct).{% endif %}
+  </p>
+  {% if liste_tronquee %}
+  <div class="alert alert-secondary">Affichage des {{ resultats|length }} prélèvements les plus récents sur {{ stats.nb_prelevements }}.</div>
+  {% endif %}
+  {% else %}
+    <div class="alert alert-warning">Aucune commune trouvée pour « {{ q }} ».</div>
+  {% endif %}
+
+  {% if resultats %}
+  <div class="table-responsive">
+    <table class="table table-striped table-hover">
+      <thead>
+        <tr>
+          <th>Date</th>
+          <th>Commune</th>
+          <th>Réseau</th>
+          <th>Distributeur</th>
+          <th>Conclusion</th>
+          <th></th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for r in resultats %}
+        <tr>
+          <td>{{ r.dateprel|default:"" }}</td>
+          <td>{{ r.nomcommuneprinc }}</td>
+          <td>{{ r.cdreseau }} — {{ r.ugelib }}</td>
+          <td>{{ r.distrlib }}</td>
+          <td>{{ r.conclusionprel }}</td>
+          <td><a href="{% url 'frontoffice:prelevement_detail' r.referenceprel %}" class="btn btn-sm btn-outline-primary">Détail</a></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% elif commune_label %}
+    <div class="alert alert-info">Aucun prélèvement trouvé pour cette commune.</div>
+  {% endif %}
+{% endif %}
+{% endblock %}

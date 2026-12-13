@@ -1,0 +1,329 @@
+{% extends "frontoffice/base.html" %}
+{% block title %}{{ label }} — {{ commune_label }}{% endblock %}
+{% block extra_head %}
+<style>
+  .viz-root {
+    color-scheme: light;
+    --chart-surface:  #fcfcfb;
+    --text-primary:   #0b0b0b;
+    --text-secondary: #52514e;
+    --text-muted:     #898781;
+    --gridline:       #e1e0d9;
+    --baseline:       #c3c2b7;
+    --series-1:       #2a78d6;
+    --series-2:       #008300;
+    --series-3:       #e87ba4;
+    --border:         rgba(11,11,11,0.10);
+  }
+  @media (prefers-color-scheme: dark) {
+    .viz-root {
+      color-scheme: dark;
+      --chart-surface:  #1a1a19;
+      --text-primary:   #ffffff;
+      --text-secondary: #c3c2b7;
+      --text-muted:     #898781;
+      --gridline:       #2c2c2a;
+      --baseline:       #383835;
+      --series-1:       #3987e5;
+      --series-2:       #008300;
+      --series-3:       #d55181;
+      --border:         rgba(255,255,255,0.10);
+    }
+  }
+  .viz-root {
+    background: var(--chart-surface);
+    border: 1px solid var(--border);
+    border-radius: .25rem;
+    padding: 1rem;
+  }
+  .viz-root svg { width: 100%; height: auto; display: block; }
+  .viz-root text { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
+  .viz-axis-label { fill: var(--text-muted); font-size: 11px; }
+  .viz-gridline { stroke: var(--gridline); stroke-width: 1; }
+  .viz-baseline { stroke: var(--baseline); stroke-width: 1; }
+  .viz-line { fill: none; stroke: var(--series-1); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+  .viz-dot { fill: var(--series-1); stroke: var(--chart-surface); stroke-width: 2; }
+  .viz-crosshair { stroke: var(--text-muted); stroke-width: 1; opacity: 0; pointer-events: none; }
+  .viz-overlay { fill: transparent; cursor: crosshair; }
+  .viz-tooltip {
+    position: absolute; pointer-events: none; opacity: 0;
+    background: var(--text-primary); color: var(--chart-surface);
+    font-size: 12px; padding: 6px 10px; border-radius: 4px; white-space: nowrap;
+    transform: translate(-50%, -100%); margin-top: -10px; z-index: 10;
+  }
+  .viz-tooltip strong { font-size: 13px; }
+
+  .viz-legend { display: flex; gap: 1.25rem; margin-bottom: .5rem; font-size: 13px; color: var(--text-secondary); }
+  .viz-legend-item { display: flex; align-items: center; gap: .4rem; }
+  .viz-legend-swatch { width: 14px; height: 14px; border-radius: 2px; display: inline-block; }
+  .viz-box { stroke-width: 1.5; }
+  .viz-whisker { stroke-width: 1.5; }
+  .viz-median { stroke-width: 2; }
+  .viz-outlier-note { fill: var(--text-muted); font-size: 10px; }
+</style>
+{% endblock %}
+{% block content %}
+<h1 class="h3 mb-1">{{ label }}</h1>
+<p class="text-muted">{{ commune_label }} — évolution chronologique{% if unite %} ({{ unite }}){% endif %}</p>
+
+{% if serie %}
+<div class="viz-root" style="position:relative">
+  <svg id="viz-svg" viewBox="0 0 800 320" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Évolution de {{ label }} à {{ commune_label }}"></svg>
+  <div class="viz-tooltip" id="viz-tooltip"></div>
+</div>
+
+{{ chart_data|json_script:"viz-data" }}
+<script>
+(function () {
+  var data = JSON.parse(document.getElementById('viz-data').textContent).map(function (d) {
+    return { date: new Date(d.date), value: d.value };
+  });
+  if (!data.length) return;
+
+  var svg = document.getElementById('viz-svg');
+  var tooltip = document.getElementById('viz-tooltip');
+  var ns = 'http://www.w3.org/2000/svg';
+  var W = 800, H = 320, padL = 46, padR = 16, padT = 16, padB = 32;
+  var plotW = W - padL - padR, plotH = H - padT - padB;
+
+  var xMin = data[0].date.getTime(), xMax = data[data.length - 1].date.getTime();
+  if (xMin === xMax) { xMin -= 1; xMax += 1; }
+  var values = data.map(function (d) { return d.value; });
+  var yMin = Math.min.apply(null, values), yMax = Math.max.apply(null, values);
+  if (yMin === yMax) { yMin -= 1; yMax += 1; }
+  var ySpan = yMax - yMin, yPad = ySpan * 0.15;
+  yMin -= yPad; yMax += yPad;
+
+  function x(d) { return padL + (d.date.getTime() - xMin) / (xMax - xMin) * plotW; }
+  function y(v) { return padT + plotH - (v - yMin) / (yMax - yMin) * plotH; }
+
+  function el(tag, attrs) {
+    var e = document.createElementNS(ns, tag);
+    for (var k in attrs) e.setAttribute(k, attrs[k]);
+    return e;
+  }
+
+  // Gridlines + Y ticks (4 steps)
+  var ticks = 4;
+  for (var i = 0; i <= ticks; i++) {
+    var v = yMin + (yMax - yMin) * i / ticks;
+    var gy = y(v);
+    svg.appendChild(el('line', { x1: padL, x2: W - padR, y1: gy, y2: gy, class: 'viz-gridline' }));
+    var label = el('text', { x: padL - 8, y: gy + 4, 'text-anchor': 'end', class: 'viz-axis-label' });
+    label.textContent = Math.round(v * 100) / 100;
+    svg.appendChild(label);
+  }
+  svg.appendChild(el('line', { x1: padL, x2: W - padR, y1: padT + plotH, y2: padT + plotH, class: 'viz-baseline' }));
+
+  // X ticks: first, last, and up to 3 in between
+  var xTickCount = Math.min(5, data.length);
+  for (var t = 0; t < xTickCount; t++) {
+    var idx = Math.round(t * (data.length - 1) / Math.max(xTickCount - 1, 1));
+    var d = data[idx];
+    var lbl = el('text', { x: x(d), y: H - 8, 'text-anchor': 'middle', class: 'viz-axis-label' });
+    lbl.textContent = d.date.toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit', year: '2-digit' });
+    svg.appendChild(lbl);
+  }
+
+  // Line
+  var pathD = data.map(function (d, i) { return (i === 0 ? 'M' : 'L') + x(d) + ' ' + y(d.value); }).join(' ');
+  svg.appendChild(el('path', { d: pathD, class: 'viz-line' }));
+
+  // Markers
+  data.forEach(function (d) {
+    svg.appendChild(el('circle', { cx: x(d), cy: y(d.value), r: 5, class: 'viz-dot' }));
+  });
+
+  // Crosshair + hover overlay
+  var crosshair = el('line', { y1: padT, y2: padT + plotH, class: 'viz-crosshair' });
+  svg.appendChild(crosshair);
+  var overlay = el('rect', { x: padL, y: padT, width: plotW, height: plotH, class: 'viz-overlay' });
+  svg.appendChild(overlay);
+
+  function nearest(mouseX) {
+    var best = 0, bestDist = Infinity;
+    data.forEach(function (d, i) {
+      var dist = Math.abs(x(d) - mouseX);
+      if (dist < bestDist) { bestDist = dist; best = i; }
+    });
+    return best;
+  }
+
+  overlay.addEventListener('pointermove', function (evt) {
+    var rect = svg.getBoundingClientRect();
+    var scale = W / rect.width;
+    var mouseX = (evt.clientX - rect.left) * scale;
+    var i = nearest(mouseX);
+    var d = data[i];
+    crosshair.setAttribute('x1', x(d));
+    crosshair.setAttribute('x2', x(d));
+    crosshair.style.opacity = 1;
+
+    var dateStr = d.date.toLocaleDateString('fr-FR', { day: '2-digit', month: 'long', year: 'numeric' });
+    tooltip.innerHTML = '';
+    var strong = document.createElement('strong');
+    strong.textContent = d.value + '{% if unite %} {{ unite|escapejs }}{% endif %}';
+    var span = document.createElement('div');
+    span.textContent = dateStr;
+    tooltip.appendChild(strong);
+    tooltip.appendChild(span);
+
+    var svgRect = svg.getBoundingClientRect();
+    var pixelX = svgRect.left + x(d) / scale;
+    var pixelY = svgRect.top + y(d.value) / scale;
+    tooltip.style.left = (pixelX - svgRect.left) + 'px';
+    tooltip.style.top = (pixelY - svgRect.top) + 'px';
+    tooltip.style.opacity = 1;
+  });
+  overlay.addEventListener('pointerleave', function () {
+    crosshair.style.opacity = 0;
+    tooltip.style.opacity = 0;
+  });
+})();
+</script>
+
+<details class="mt-3">
+  <summary class="text-muted">Voir les données en tableau</summary>
+  <div class="table-responsive mt-2">
+    <table class="table table-sm table-striped">
+      <thead><tr><th>Date</th><th>Valeur</th><th>Unité</th></tr></thead>
+      <tbody>
+        {% for r in serie %}
+        <tr><td>{{ r.dateprel }}</td><td>{{ r.valtraduite }}</td><td>{{ r.cdunitereferencesiseeaux }}</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</details>
+
+{% if boxplot_data %}
+<h2 class="h4 mt-4 mb-1">Distribution par année</h2>
+<p class="text-muted">Commune, département{% if cddept %} {{ cddept }}{% endif %} et France entière, un an à la fois.</p>
+
+<div class="viz-legend">
+  <span class="viz-legend-item"><span class="viz-legend-swatch" style="background:var(--series-1)"></span>Commune</span>
+  <span class="viz-legend-item"><span class="viz-legend-swatch" style="background:var(--series-2)"></span>Département{% if cddept %} {{ cddept }}{% endif %}</span>
+  <span class="viz-legend-item"><span class="viz-legend-swatch" style="background:var(--series-3)"></span>France entière</span>
+</div>
+
+<div class="viz-root" style="position:relative">
+  <svg id="viz-box-svg" viewBox="0 0 800 340" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Distribution annuelle de {{ label }} — commune, département et national"></svg>
+</div>
+
+{{ boxplot_data|json_script:"viz-box-data" }}
+<script>
+(function () {
+  var years = JSON.parse(document.getElementById('viz-box-data').textContent);
+  if (!years.length) return;
+
+  var svg = document.getElementById('viz-box-svg');
+  var ns = 'http://www.w3.org/2000/svg';
+  var W = 800, H = 340, padL = 46, padR = 16, padT = 16, padB = 34;
+  var plotW = W - padL - padR, plotH = H - padT - padB;
+  var scopes = ['commune', 'departement', 'national'];
+  var colorVar = { commune: '--series-1', departement: '--series-2', national: '--series-3' };
+  var scopeLabel = { commune: 'Commune', departement: 'Département', national: 'France entière' };
+  var rootStyle = getComputedStyle(document.querySelector('.viz-root'));
+  function seriesColor(scope) { return rootStyle.getPropertyValue(colorVar[scope]).trim(); }
+
+  function el(tag, attrs) {
+    var e = document.createElementNS(ns, tag);
+    for (var k in attrs) e.setAttribute(k, attrs[k]);
+    return e;
+  }
+
+  var yMin = Infinity, yMax = -Infinity;
+  years.forEach(function (yr) {
+    scopes.forEach(function (sc) {
+      var b = yr[sc];
+      if (!b) return;
+      yMin = Math.min(yMin, b.whiskerLow);
+      yMax = Math.max(yMax, b.whiskerHigh);
+    });
+  });
+  if (yMin === yMax) { yMin -= 1; yMax += 1; }
+  var pad = (yMax - yMin) * 0.12;
+  yMin -= pad; yMax += pad;
+
+  function y(v) { return padT + plotH - (v - yMin) / (yMax - yMin) * plotH; }
+
+  var ticks = 4;
+  for (var i = 0; i <= ticks; i++) {
+    var v = yMin + (yMax - yMin) * i / ticks;
+    var gy = y(v);
+    svg.appendChild(el('line', { x1: padL, x2: W - padR, y1: gy, y2: gy, class: 'viz-gridline' }));
+    var lbl = el('text', { x: padL - 8, y: gy + 4, 'text-anchor': 'end', class: 'viz-axis-label' });
+    lbl.textContent = Math.round(v * 100) / 100;
+    svg.appendChild(lbl);
+  }
+  svg.appendChild(el('line', { x1: padL, x2: W - padR, y1: padT + plotH, y2: padT + plotH, class: 'viz-baseline' }));
+
+  var bandW = plotW / years.length;
+  var boxW = Math.min(20, bandW / 5);
+  var groupSpan = boxW * 3 + 12;
+
+  years.forEach(function (yr, yi) {
+    var bandCenter = padL + bandW * (yi + 0.5);
+    var yearLabel = el('text', { x: bandCenter, y: H - 10, 'text-anchor': 'middle', class: 'viz-axis-label' });
+    yearLabel.textContent = yr.annee;
+    svg.appendChild(yearLabel);
+
+    scopes.forEach(function (sc, si) {
+      var b = yr[sc];
+      var cx = bandCenter - groupSpan / 2 + (si + 0.5) * (groupSpan / 3);
+      var color = seriesColor(sc);
+      if (!b) return;
+
+      var g = el('g', {});
+      var title = el('title', {});
+      title.textContent = scopeLabel[sc] + ' ' + yr.annee + ' — min ' + b.vmin + ' / Q1 ' + b.q1 +
+        ' / médiane ' + b.median + ' / Q3 ' + b.q3 + ' / max ' + b.vmax + ' (n=' + b.n + ')' +
+        (b.outliersCount ? ', ' + b.outliersCount + ' valeur(s) hors norme' : '');
+      g.appendChild(title);
+
+      g.appendChild(el('line', { x1: cx, x2: cx, y1: y(b.whiskerHigh), y2: y(b.q3), stroke: color, class: 'viz-whisker' }));
+      g.appendChild(el('line', { x1: cx, x2: cx, y1: y(b.q1), y2: y(b.whiskerLow), stroke: color, class: 'viz-whisker' }));
+      g.appendChild(el('line', { x1: cx - boxW / 4, x2: cx + boxW / 4, y1: y(b.whiskerHigh), y2: y(b.whiskerHigh), stroke: color, class: 'viz-whisker' }));
+      g.appendChild(el('line', { x1: cx - boxW / 4, x2: cx + boxW / 4, y1: y(b.whiskerLow), y2: y(b.whiskerLow), stroke: color, class: 'viz-whisker' }));
+
+      g.appendChild(el('rect', {
+        x: cx - boxW / 2, y: y(b.q3), width: boxW, height: Math.max(y(b.q1) - y(b.q3), 1),
+        fill: color, 'fill-opacity': 0.18, stroke: color, class: 'viz-box',
+      }));
+      g.appendChild(el('line', { x1: cx - boxW / 2, x2: cx + boxW / 2, y1: y(b.median), y2: y(b.median), stroke: color, class: 'viz-median' }));
+
+      if (b.outliersCount) {
+        var note = el('text', { x: cx, y: y(b.whiskerHigh) - 6, 'text-anchor': 'middle', class: 'viz-outlier-note' });
+        note.textContent = '+' + b.outliersCount;
+        g.appendChild(note);
+      }
+      svg.appendChild(g);
+    });
+  });
+})();
+</script>
+
+<details class="mt-3">
+  <summary class="text-muted">Voir la distribution en tableau</summary>
+  <div class="table-responsive mt-2">
+    <table class="table table-sm table-striped">
+      <thead>
+        <tr><th>Année</th><th>Échelle</th><th>Min</th><th>Q1</th><th>Médiane</th><th>Q3</th><th>Max</th><th>N</th><th>Hors norme</th></tr>
+      </thead>
+      <tbody>
+        {% for row in boxplot_table_rows %}
+        <tr>
+          <td>{{ row.annee }}</td><td>{{ row.scope_label }}</td>
+          <td>{{ row.vmin }}</td><td>{{ row.q1 }}</td><td>{{ row.median }}</td><td>{{ row.q3 }}</td><td>{{ row.vmax }}</td>
+          <td>{{ row.n }}</td><td>{{ row.outliersCount }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</details>
+{% endif %}
+{% else %}
+  <div class="alert alert-info">Aucune mesure disponible pour ce paramètre dans cette commune.</div>
+{% endif %}
+{% endblock %}

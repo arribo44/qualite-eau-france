@@ -1,0 +1,56 @@
+{% load static %}<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Qualité de l'eau en France{% endblock %}</title>
+  <link rel="stylesheet" href="{% static 'adminlte/plugins/fontawesome-free/css/all.min.css' %}">
+  <link rel="stylesheet" href="{% static 'adminlte/plugins/bootstrap/css/bootstrap.min.css' %}">
+  <style>
+    /* Aide à la saisie et historique sous les champs de recherche */
+    .search-field { flex: 1 1 320px; max-width: 520px; }
+    .search-help { max-width: 760px; color: #343a40; font-size: .95rem; }
+    .search-help-text { color: #343a40; }
+    .search-help-label { color: #495057; font-weight: 600; margin-right: .35rem; }
+    .search-chip {
+      display: inline-block; margin: .15rem .3rem .15rem 0; padding: .2rem .65rem;
+      border: 1px solid #adb5bd; border-radius: 1rem; background: #fff;
+      color: #0b4fa8; font-size: .9rem; text-decoration: none;
+    }
+    .search-chip:hover, .search-chip:focus { background: #0b4fa8; border-color: #0b4fa8; color: #fff; text-decoration: none; }
+    .search-chip-history { background: #f1f3f5; color: #212529; }
+    .search-history-clear { color: #6c2a2a; font-size: .85rem; padding: 0 .25rem; vertical-align: baseline; }
+  </style>
+  {% block extra_head %}{% endblock %}
+</head>
+<body>
+<nav class="navbar navbar-expand-lg navbar-dark bg-primary">
+  <div class="container">
+    <a class="navbar-brand" href="{% url 'frontoffice:home' %}"><i class="fas fa-tint"></i> Qualité de l'eau</a>
+    <button class="navbar-toggler" type="button" data-toggle="collapse" data-target="#navbarNav">
+      <span class="navbar-toggler-icon"></span>
+    </button>
+    <div class="collapse navbar-collapse" id="navbarNav">
+      <ul class="navbar-nav mr-auto">
+        <li class="nav-item"><a class="nav-link" href="{% url 'frontoffice:recherche_commune' %}">Recherche par commune</a></li>
+        <li class="nav-item"><a class="nav-link" href="{% url 'frontoffice:recherche_reseau' %}">Recherche par réseau</a></li>
+      </ul>
+      <a href="{% url 'backoffice:login' %}" class="text-white-50 ml-3" title="Espace professionnel" style="opacity:.5">
+        <i class="fas fa-lock"></i>
+      </a>
+    </div>
+  </div>
+</nav>
+
+<div class="container my-4">
+  {% block content %}{% endblock %}
+</div>
+
+<footer class="text-center text-muted my-4">
+  <small>Données du contrôle sanitaire de l'eau distribuée (SISE-Eaux) — Ministère chargé de la santé.</small>
+</footer>
+
+<script src="{% static 'adminlte/plugins/jquery/jquery.min.js' %}"></script>
+<script src="{% static 'adminlte/plugins/bootstrap/js/bootstrap.bundle.min.js' %}"></script>
+</body>
+</html>

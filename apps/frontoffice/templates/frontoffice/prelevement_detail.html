@@ -1,0 +1,64 @@
+{% extends "frontoffice/base.html" %}
+{% block title %}Prélèvement {{ referenceprel }}{% endblock %}
+{% block content %}
+<h1 class="h3 mb-3">Prélèvement {{ referenceprel }}</h1>
+
+<div class="card mb-4">
+  <div class="card-body">
+    <dl class="row mb-0">
+      <dt class="col-sm-3">Date</dt><dd class="col-sm-9">{{ plv.dateprel|default:"" }} {{ plv.heureprel }}</dd>
+      <dt class="col-sm-3">Commune</dt><dd class="col-sm-9">{{ plv.nomcommuneprinc }} ({{ plv.inseecommuneprinc }})</dd>
+      <dt class="col-sm-3">Réseau</dt><dd class="col-sm-9">{{ plv.cdreseau }} — {{ plv.ugelib }}</dd>
+      <dt class="col-sm-3">Distributeur</dt><dd class="col-sm-9">{{ plv.distrlib }}</dd>
+      <dt class="col-sm-3">Maître d'ouvrage</dt><dd class="col-sm-9">{{ plv.moalib }}</dd>
+      <dt class="col-sm-3">Conclusion</dt>
+      <dd class="col-sm-9">
+        {% if "non conforme" in plv.conclusionprel|lower %}
+          <span class="badge badge-danger">{{ plv.conclusionprel }}</span>
+        {% else %}
+          <span class="badge badge-success">{{ plv.conclusionprel }}</span>
+        {% endif %}
+      </dd>
+    </dl>
+  </div>
+</div>
+
+<h2 class="h5 mb-3">Paramètres analysés ({{ results|length }})</h2>
+<div class="table-responsive">
+  <table class="table table-sm table-striped">
+    <thead>
+      <tr>
+        <th>Paramètre</th>
+        <th>Résultat</th>
+        <th>Unité</th>
+        <th>Limite de qualité</th>
+        <th>Référence de qualité</th>
+        <th>Terrain / Labo</th>
+        <th></th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for r in results %}
+      <tr>
+        <td>{{ r.libwebparametre|default:r.libminparametre }}</td>
+        <td>{% if r.qualitparam == "O" %}{{ r.rqana }}{% else %}{{ r.valtraduite }}{% endif %}</td>
+        <td>{{ r.cdunitereferencesiseeaux }}</td>
+        <td>{{ r.limitequal|default:"—" }}</td>
+        <td>{{ r.refqual|default:"—" }}</td>
+        <td>{% if r.insituana == "L" %}Laboratoire{% elif r.insituana == "T" %}Terrain{% endif %}</td>
+        <td>
+          {% if r.cdparametre in chart_codes %}
+          <a href="{% url 'frontoffice:graphique_parametre' plv.inseecommuneprinc r.cdparametre %}"
+             class="text-primary" title="Évolution de {{ r.libwebparametre|default:r.libminparametre }} à {{ plv.nomcommuneprinc }}">
+            <i class="fas fa-chart-line"></i>
+          </a>
+          {% endif %}
+        </td>
+      </tr>
+      {% empty %}
+      <tr><td colspan="7" class="text-muted">Aucun paramètre trouvé.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

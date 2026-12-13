@@ -1,0 +1,39 @@
+{% extends "backoffice/base.html" %}
+{% block title %}Tableau de bord{% endblock %}
+{% block page_title %}Tableau de bord{% endblock %}
+{% block content %}
+<div class="row">
+  <div class="col-12">
+    <div class="card">
+      <div class="card-header">
+        <h3 class="card-title">Années chargées en base</h3>
+      </div>
+      <div class="card-body">
+        {% if years_db %}
+          <p>
+            {% for y in years_db %}
+              <span class="badge badge-success">{{ y }}</span>
+            {% endfor %}
+          </p>
+        {% else %}
+          <p class="text-muted">Aucune donnée chargée pour l'instant. Rendez-vous dans le menu <strong>Import des données</strong>.</p>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="row">
+  {% for key, meta in tables.items %}
+  <div class="col-md-4">
+    <div class="small-box bg-info">
+      <div class="inner">
+        <h4>{{ meta.label }}</h4>
+      </div>
+      <div class="icon"><i class="fas fa-table"></i></div>
+      <a href="{% url 'backoffice:table' key %}" class="small-box-footer">Consulter <i class="fas fa-arrow-circle-right"></i></a>
+    </div>
+  </div>
+  {% endfor %}
+</div>
+{% endblock %}

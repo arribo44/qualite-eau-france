@@ -1,0 +1,112 @@
+{% extends "backoffice/base.html" %}
+{% block title %}UDI_COM — Différences {{ year }}{% endblock %}
+{% block page_title %}UDI_COM — Différences détectées pour {{ year }}{% endblock %}
+{% block content %}
+<div class="callout callout-info">
+  <p class="mb-1">
+    <strong>Aucune action n'est nécessaire :</strong> la table communes / réseaux (UDI_COM) est
+    synchronisée automatiquement après chaque import. Cette page sert seulement à contrôler les écarts.
+  </p>
+  <p class="mb-0 small text-muted">
+    Règle : l'année la plus récente fait référence{% if annee_reference %} (actuellement <strong>{{ annee_reference }}</strong>){% endif %}
+    et met à jour les informations ; une année plus ancienne ajoute seulement les communes et réseaux
+    absents (communes fusionnées depuis…), sans rien modifier. Rien n'est supprimé.
+  </p>
+</div>
+<div class="card">
+  <div class="card-header">
+    <h3 class="card-title">
+      <span class="badge badge-success">{{ nb_nouveaux }} nouveau{{ nb_nouveaux|pluralize }}</span>
+      <span class="badge badge-warning">{{ nb_modifies }} modifié{{ nb_modifies|pluralize }}</span>
+    </h3>
+    <div class="card-tools">
+      {% if diffs %}
+      <form method="post" action="{% url 'backoffice:import_udi_com_apply_all' year %}" class="d-inline"
+            onsubmit="return confirm('Synchroniser UDI_COM avec {{ year }} selon la règle ?');">
+        {% csrf_token %}
+        <button type="submit" class="btn btn-sm btn-primary">
+          <i class="fas fa-check-double"></i> Synchroniser selon la règle
+        </button>
+      </form>
+      {% endif %}
+      <a href="{% url 'backoffice:import' %}" class="btn btn-sm btn-secondary">Retour à l'import</a>
+    </div>
+  </div>
+  <div class="card-body p-0">
+    {% if diffs %}
+    <div class="table-responsive">
+      <table class="table table-bordered table-sm mb-0">
+        <thead>
+          <tr>
+            <th>Statut</th>
+            <th>Insee</th>
+            <th>Commune</th>
+            <th>Quartier</th>
+            <th>Réseau</th>
+            <th>Nom réseau</th>
+            <th>Début alim.</th>
+            <th class="text-right">Action</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for d in diffs %}
+          <tr>
+            <td>
+              {% if d.status == "nouveau" %}
+                <span class="badge badge-success">Nouveau</span>
+              {% else %}
+                <span class="badge badge-warning">Modifié</span>
+              {% endif %}
+            </td>
+            <td>{{ d.incoming.inseecommune }}</td>
+            <td>{{ d.incoming.nomcommune }}</td>
+            <td>{{ d.incoming.quartier }}</td>
+            <td>{{ d.incoming.cdreseau }}</td>
+            <td>
+              {% if "nomreseau" in d.changed_fields %}
+                <strong class="text-warning">{{ d.incoming.nomreseau }}</strong>
+                <br><small class="text-muted text-decoration-line-through">{{ d.existing.nomreseau }}</small>
+              {% else %}
+                {{ d.incoming.nomreseau }}
+              {% endif %}
+            </td>
+            <td>
+              {% if "debutalim" in d.changed_fields %}
+                <strong class="text-warning">{{ d.incoming.debutalim }}</strong>
+                <br><small class="text-muted text-decoration-line-through">{{ d.existing.debutalim }}</small>
+              {% else %}
+                {{ d.incoming.debutalim }}
+              {% endif %}
+            </td>
+            <td class="text-right">
+              <form method="post" action="{% url 'backoffice:import_udi_com_apply' year %}">
+                {% csrf_token %}
+                <input type="hidden" name="inseecommune" value="{{ d.incoming.inseecommune }}">
+                <input type="hidden" name="quartier" value="{{ d.incoming.quartier }}">
+                <input type="hidden" name="cdreseau" value="{{ d.incoming.cdreseau }}">
+                {% if d.status == "nouveau" %}
+                  <button type="submit" class="btn btn-sm btn-success" title="Ajouter en base">
+                    <i class="fas fa-plus-circle"></i> Ajouter
+                  </button>
+                {% elif annee_reference and year < annee_reference %}
+                  <span class="text-muted small" title="Année plus ancienne que la référence {{ annee_reference }}">
+                    Conservé ({{ annee_reference }} plus récent)
+                  </span>
+                {% else %}
+                  <button type="submit" class="btn btn-sm btn-warning" title="Mettre à jour en base">
+                    <i class="fas fa-sync-alt"></i> Mettre à jour
+                  </button>
+                {% endif %}
+              </form>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+      <div class="p-3 text-muted">Aucune différence : UDI_COM est déjà à jour pour {{ year }}.</div>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

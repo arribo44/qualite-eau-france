@@ -1,0 +1,44 @@
+{% extends "backoffice/base.html" %}
+{% block title %}Purge des données{% endblock %}
+{% block page_title %}Purge des données{% endblock %}
+{% block content %}
+<div class="card card-danger">
+  <div class="card-header">
+    <h3 class="card-title">Purger une année</h3>
+  </div>
+  <div class="card-body">
+    <p class="text-muted">
+      Supprime définitivement, pour l'année choisie, toutes les lignes des tables
+      PLV et RESULT. La table UDI_COM (communes / réseaux), qui n'est pas
+      rattachée à une année, n'est pas modifiée. Cette action est irréversible ; ré-importez les
+      fichiers via le menu Import si nécessaire.
+    </p>
+    <table class="table table-striped mb-0">
+      <thead>
+        <tr>
+          <th>Année en base</th>
+          <th class="text-right">Action</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for y in years_db %}
+        <tr>
+          <td>{{ y }}</td>
+          <td class="text-right">
+            <form method="post" action="{% url 'backoffice:purge_run' y %}"
+                  onsubmit="return confirm('Supprimer définitivement toutes les données {{ y }} (PLV et RESULT) ? La table UDI_COM n’est pas concernée.');">
+              {% csrf_token %}
+              <button type="submit" class="btn btn-sm btn-danger">
+                <i class="fas fa-trash-alt"></i> Purger {{ y }}
+              </button>
+            </form>
+          </td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="2" class="text-muted p-3">Aucune donnée en base pour l'instant.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

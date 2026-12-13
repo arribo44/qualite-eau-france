@@ -1,0 +1,36 @@
+{% extends "frontoffice/base.html" %}
+{% block title %}Qualité de l'eau en France{% endblock %}
+{% block content %}
+<div class="jumbotron">
+  <h1 class="display-5">Qualité de l'eau distribuée en France</h1>
+  <p class="lead">
+    Consultez les résultats du contrôle sanitaire de l'eau du robinet, réalisé
+    par les Agences régionales de santé (ARS), commune par commune ou réseau
+    de distribution par réseau de distribution.
+  </p>
+  {% if not years %}
+    <div class="alert alert-warning">Aucune donnée n'est encore chargée. Revenez plus tard.</div>
+  {% endif %}
+</div>
+
+<div class="row">
+  <div class="col-md-6 mb-3">
+    <div class="card h-100">
+      <div class="card-body">
+        <h5 class="card-title"><i class="fas fa-map-marker-alt"></i> Recherche par commune</h5>
+        <p class="card-text">Retrouvez les prélèvements réalisés sur les réseaux qui alimentent votre commune.</p>
+        <a href="{% url 'frontoffice:recherche_commune' %}" class="btn btn-primary">Rechercher</a>
+      </div>
+    </div>
+  </div>
+  <div class="col-md-6 mb-3">
+    <div class="card h-100">
+      <div class="card-body">
+        <h5 class="card-title"><i class="fas fa-project-diagram"></i> Recherche par réseau</h5>
+        <p class="card-text">Retrouvez l'historique des prélèvements d'un réseau de distribution.</p>
+        <a href="{% url 'frontoffice:recherche_reseau' %}" class="btn btn-primary">Rechercher</a>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
